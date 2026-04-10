@@ -18,7 +18,9 @@
 
 - 人間向けの整形テキスト出力が必要なとき
 - タイトル曖昧一致のまま更新や削除をしたいとき
-- recurrence、structured location、free slot 検索など未実装機能が必要なとき
+- recurrence の作成・変更が必要なとき（読み取りは可能）
+- リマインダーの早期リマインダー設定が必要なとき（EventKit API 非対応）
+- free slot 検索が必要なとき
 
 ## 基本原則
 
@@ -28,6 +30,8 @@
 - `reminder list` の既定 `status` は `open`
 - `event list` は `--start` と `--end` が必須
 - 繰り返しイベントの `get` / `update` / `delete` は `id` に加えて `occurrenceDate` を指定する
+- `event create` / `event update` では `alarms` で通知を設定できる（例: `[{"offsetMinutes":-15}]` = 15分前通知）
+- `reminder get` / `event get` の出力に `recurrenceRules`、`alarms`、`structuredLocation`（イベントのみ）が含まれる（読み取り専用）
 
 ## 推奨フロー
 
@@ -81,7 +85,7 @@ eventkit event list --start 2026-04-08T00:00:00+09:00 --end 2026-04-09T00:00:00+
 ```
 
 ```bash
-printf '%s' '{"title":"会議","calendarId":"CAL_ID","start":"2026-04-10T14:00:00+09:00","end":"2026-04-10T15:00:00+09:00"}' | eventkit event create --input-stdin
+eventkit event create --input-json '{"title":"会議","calendarId":"CAL_ID","start":"2026-04-10T14:00:00+09:00","end":"2026-04-10T15:00:00+09:00","alarms":[{"offsetMinutes":-15}]}'
 ```
 
 ## エラー時の扱い

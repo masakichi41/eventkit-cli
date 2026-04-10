@@ -8,6 +8,7 @@ public struct EventCreateInput: Decodable {
     public let location: String?
     public let notes: String?
     public let url: String?
+    public let alarms: [AlarmInput]?
 }
 
 public struct EventUpdatePatch: Decodable {
@@ -18,6 +19,7 @@ public struct EventUpdatePatch: Decodable {
     public let notes: Patchable<String>?
     public let url: Patchable<String>?
     public let calendarId: Patchable<String>?
+    public let alarms: Patchable<[AlarmInput]>?
 
     private enum CodingKeys: String, CodingKey {
         case title
@@ -27,6 +29,7 @@ public struct EventUpdatePatch: Decodable {
         case notes
         case url
         case calendarId
+        case alarms
     }
 
     public init(from decoder: Decoder) throws {
@@ -38,5 +41,6 @@ public struct EventUpdatePatch: Decodable {
         self.notes = try container.decodePatchableIfPresent(String.self, forKey: .notes)
         self.url = try container.decodePatchableIfPresent(String.self, forKey: .url)
         self.calendarId = try container.decodePatchableIfPresent(String.self, forKey: .calendarId)
+        self.alarms = try container.decodePatchableIfPresent([AlarmInput].self, forKey: .alarms)
     }
 }

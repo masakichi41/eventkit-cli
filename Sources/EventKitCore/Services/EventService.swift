@@ -54,6 +54,10 @@ public struct EventService {
         event.notes = input.notes
         event.url = try parseURL(input.url, fieldName: "url")
 
+        if let alarmInputs = input.alarms {
+            AlarmHelpers.applyRelativeAlarms(alarmInputs, to: event)
+        }
+
         try save(event, recurring: false)
         return EventDetailDTO(event: event)
     }
@@ -100,6 +104,14 @@ public struct EventService {
         event.startDate = range.startDate
         event.endDate = range.endDate
         event.isAllDay = range.allDay
+
+        if let alarms = patch.alarms {
+            if alarms.isNull {
+                AlarmHelpers.clearRelativeAlarms(on: event)
+            } else if let inputs = alarms.value {
+                AlarmHelpers.applyRelativeAlarms(inputs, to: event)
+            }
+        }
 
         try save(event, recurring: isRecurring(event))
         return EventDetailDTO(event: event)

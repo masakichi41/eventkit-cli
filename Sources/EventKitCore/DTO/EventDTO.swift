@@ -45,6 +45,9 @@ public struct EventDetailDTO: Codable, Equatable {
     public let location: String?
     public let notes: String?
     public let url: String?
+    public let recurrenceRules: [RecurrenceRuleDTO]?
+    public let alarms: [AlarmDTO]?
+    public let structuredLocation: StructuredLocationDTO?
     public let calendar: EventSummaryDTO.CalendarRef
 
     public init(event: EKEvent) {
@@ -62,6 +65,17 @@ public struct EventDetailDTO: Codable, Equatable {
         self.location = event.location
         self.notes = event.notes
         self.url = event.url?.absoluteString
+
+        let rules = event.recurrenceRules?.map(RecurrenceRuleDTO.init(rule:))
+        self.recurrenceRules = (rules?.isEmpty ?? true) ? nil : rules
+
+        let filteredAlarms = event.alarms?
+            .filter { $0.absoluteDate == nil && $0.structuredLocation == nil }
+            .map(AlarmDTO.init(alarm:))
+        self.alarms = (filteredAlarms?.isEmpty ?? true) ? nil : filteredAlarms
+
+        self.structuredLocation = event.structuredLocation.map(StructuredLocationDTO.init(location:))
+
         self.calendar = .init(id: event.calendar.calendarIdentifier, title: event.calendar.title)
     }
 }

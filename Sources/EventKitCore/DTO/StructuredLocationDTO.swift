@@ -1,0 +1,16 @@
+import EventKit
+import Foundation
+
+public struct StructuredLocationDTO: Codable, Equatable {
+    public let title: String?
+    public let latitude: Double?
+    public let longitude: Double?
+    public let radius: Double?
+
+    public init(location: EKStructuredLocation) {
+        self.title = location.title
+        self.latitude = location.geoLocation?.coordinate.latitude
+        self.longitude = location.geoLocation?.coordinate.longitude
+        self.radius = location.radius > 0 ? location.radius : nil
+    }
+}

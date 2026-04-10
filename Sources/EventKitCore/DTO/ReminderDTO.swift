@@ -37,6 +37,8 @@ public struct ReminderDetailDTO: Codable, Equatable {
     public let completedAt: String?
     public let notes: String?
     public let url: String?
+    public let recurrenceRules: [RecurrenceRuleDTO]?
+    public let alarms: [AlarmDTO]?
     public let list: ReminderSummaryDTO.ListRef
 
     public init(reminder: EKReminder) {
@@ -50,6 +52,15 @@ public struct ReminderDetailDTO: Codable, Equatable {
         self.completedAt = reminder.completionDate.map(DateParsing.formatDateTime)
         self.notes = reminder.notes
         self.url = reminder.url?.absoluteString
+
+        let rules = reminder.recurrenceRules?.map(RecurrenceRuleDTO.init(rule:))
+        self.recurrenceRules = (rules?.isEmpty ?? true) ? nil : rules
+
+        let filteredAlarms = reminder.alarms?
+            .filter { $0.absoluteDate == nil && $0.structuredLocation == nil }
+            .map(AlarmDTO.init(alarm:))
+        self.alarms = (filteredAlarms?.isEmpty ?? true) ? nil : filteredAlarms
+
         self.list = .init(id: reminder.calendar.calendarIdentifier, title: reminder.calendar.title)
     }
 }
