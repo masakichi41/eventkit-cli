@@ -1,0 +1,42 @@
+import Foundation
+
+public struct EventCreateInput: Decodable {
+    public let title: String
+    public let calendarId: String
+    public let start: String
+    public let end: String
+    public let location: String?
+    public let notes: String?
+    public let url: String?
+}
+
+public struct EventUpdatePatch: Decodable {
+    public let title: Patchable<String>?
+    public let start: Patchable<String>?
+    public let end: Patchable<String>?
+    public let location: Patchable<String>?
+    public let notes: Patchable<String>?
+    public let url: Patchable<String>?
+    public let calendarId: Patchable<String>?
+
+    private enum CodingKeys: String, CodingKey {
+        case title
+        case start
+        case end
+        case location
+        case notes
+        case url
+        case calendarId
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.title = try container.decodePatchableIfPresent(String.self, forKey: .title)
+        self.start = try container.decodePatchableIfPresent(String.self, forKey: .start)
+        self.end = try container.decodePatchableIfPresent(String.self, forKey: .end)
+        self.location = try container.decodePatchableIfPresent(String.self, forKey: .location)
+        self.notes = try container.decodePatchableIfPresent(String.self, forKey: .notes)
+        self.url = try container.decodePatchableIfPresent(String.self, forKey: .url)
+        self.calendarId = try container.decodePatchableIfPresent(String.self, forKey: .calendarId)
+    }
+}

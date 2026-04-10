@@ -1,0 +1,233 @@
+import EventKit
+import Foundation
+
+public struct EventService {
+    public let provider: EventStoreProviding
+
+    private var store: EKEventStore { provider.store }
+
+    public init(provider: EventStoreProviding) {
+        self.provider = provider
+    }
+
+    public func list(
+        start: Date,
+        end: Date,
+        calendarIds: [String],
+        query: String?,
+        limit: Int,
+        offset: Int
+    ) throws -> (items: [EventSummaryDTO], count: Int) {
+        guard start < end else {
+            throw AppError.dateRangeInvalid(message: "start must be earlier than end")
+        }
+
+        let calendars = resolveEventCalendars(calendarIds)
+        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
+        let filtered = store.events(matching: predicate)
+            .filter { event in matches(event: event, query: query) }
+            .sorted { lhs, rhs in
+                if lhs.startDate != rhs.startDate { return lhs.startDate < rhs.startDate }
+                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+
+        let count = filtered.count
+        let page = Array(filtered.dropFirst(offset).prefix(limit))
+        return (page.map(EventSummaryDTO.init), count)
+    }
+
+    public func get(id: String, occurrenceDate: String?) throws -> EventDetailDTO {
+        try EventDetailDTO(event: resolveEvent(id: id, occurrenceDate: occurrenceDate))
+    }
+
+    public func create(input: EventCreateInput) throws -> EventDetailDTO {
+        let calendar = try resolveEventCalendar(id: input.calendarId, writableRequired: true)
+        let range = try DateParsing.parseEventRange(start: input.start, end: input.end)
+
+        let event = EKEvent(eventStore: store)
+        event.calendar = calendar
+        event.title = input.title
+        event.startDate = range.startDate
+        event.endDate = range.endDate
+        event.isAllDay = range.allDay
+        event.location = input.location
+        event.notes = input.notes
+        event.url = try parseURL(input.url, fieldName: "url")
+
+        try save(event, recurring: false)
+        return EventDetailDTO(event: event)
+    }
+
+    public func update(id: String, occurrenceDate: String?, patch: EventUpdatePatch) throws -> EventDetailDTO {
+        let event = try resolveEvent(id: id, occurrenceDate: occurrenceDate)
+        try ensureWritable(event.calendar)
+
+        if let title = patch.title?.value {
+            event.title = title
+        }
+
+        if let location = patch.location {
+            event.location = location.value
+        }
+
+        if let notes = patch.notes {
+            event.notes = notes.value
+        }
+
+        if let url = patch.url {
+            event.url = try parseURL(url.value, fieldName: "url")
+        }
+
+        if let calendarId = patch.calendarId {
+            if calendarId.isNull {
+                throw AppError.invalidArgument(message: "calendarId cannot be null")
+            }
+            if let value = calendarId.value {
+                event.calendar = try resolveEventCalendar(id: value, writableRequired: true)
+            }
+        }
+
+        let currentStart = DateParsing.formatEventStart(event.startDate, allDay: event.isAllDay)
+        let currentEnd = DateParsing.formatEventEnd(event.endDate, allDay: event.isAllDay)
+        let nextStart = patch.start?.value ?? currentStart
+        let nextEnd = patch.end?.value ?? currentEnd
+
+        if patch.start?.isNull == true || patch.end?.isNull == true {
+            throw AppError.invalidArgument(message: "start and end cannot be null")
+        }
+
+        let range = try DateParsing.parseEventRange(start: nextStart, end: nextEnd)
+        event.startDate = range.startDate
+        event.endDate = range.endDate
+        event.isAllDay = range.allDay
+
+        try save(event, recurring: isRecurring(event))
+        return EventDetailDTO(event: event)
+    }
+
+    public func delete(id: String, occurrenceDate: String?) throws -> String {
+        let event = try resolveEvent(id: id, occurrenceDate: occurrenceDate)
+        try ensureWritable(event.calendar)
+
+        do {
+            try store.remove(event, span: .thisEvent, commit: true)
+            return id
+        } catch {
+            throw AppError.saveFailed(message: "Failed to delete event")
+        }
+    }
+
+    private func resolveEvent(id: String, occurrenceDate: String?) throws -> EKEvent {
+        if let occurrenceDate {
+            if let event = try resolveEventOccurrence(id: id, occurrenceDate: occurrenceDate) {
+                return event
+            }
+            throw AppError.notFound(message: "Event was not found")
+        }
+
+        guard let event = store.event(withIdentifier: id) else {
+            throw AppError.notFound(message: "Event was not found")
+        }
+
+        if isRecurring(event) {
+            throw AppError.invalidArgument(message: "--occurrence-date is required for recurring events")
+        }
+
+        return event
+    }
+
+    private func resolveEventOccurrence(id: String, occurrenceDate rawValue: String) throws -> EKEvent? {
+        let occurrence = try DateParsing.parseOccurrenceDate(rawValue)
+        let range = try searchRange(for: occurrence)
+        let predicate = store.predicateForEvents(withStart: range.start, end: range.end, calendars: nil)
+        let events = store.events(matching: predicate)
+
+        if let match = events.first(where: { event in
+            event.calendarItemIdentifier == id && occurrenceMatches(event: event, requested: occurrence)
+        }) {
+            return match
+        }
+
+        if let fallback = store.event(withIdentifier: id), !isRecurring(fallback) {
+            return fallback
+        }
+
+        return nil
+    }
+
+    private func searchRange(for occurrence: DateValue) throws -> (start: Date, end: Date) {
+        switch occurrence {
+        case .dateTime(let date):
+            return (date.addingTimeInterval(-1), date.addingTimeInterval(60))
+        case .dateOnly(let dateOnly):
+            guard let start = dateOnly.startOfDay(),
+                  let endDay = dateOnly.addingDays(1),
+                  let end = endDay.startOfDay() else {
+                throw AppError.invalidArgument(message: "occurrenceDate must be a valid date")
+            }
+            return (start, end)
+        }
+    }
+
+    private func occurrenceMatches(event: EKEvent, requested: DateValue) -> Bool {
+        let actualDate = event.occurrenceDate ?? event.startDate ?? .distantPast
+        switch requested {
+        case .dateTime(let date):
+            return DateParsing.datesEqual(actualDate, date)
+        case .dateOnly(let dateOnly):
+            return event.isAllDay && DateOnly(date: actualDate) == dateOnly
+        }
+    }
+
+    private func resolveEventCalendars(_ ids: [String]) -> [EKCalendar]? {
+        guard !ids.isEmpty else { return nil }
+        let calendars = ids.compactMap { store.calendar(withIdentifier: $0) }
+        return calendars.isEmpty ? [] : calendars
+    }
+
+    private func resolveEventCalendar(id: String, writableRequired: Bool) throws -> EKCalendar {
+        guard let calendar = store.calendar(withIdentifier: id) else {
+            throw AppError.notFound(message: "Calendar was not found")
+        }
+        if writableRequired {
+            try ensureWritable(calendar)
+        }
+        return calendar
+    }
+
+    private func matches(event: EKEvent, query: String?) -> Bool {
+        guard let query, !query.isEmpty else { return true }
+        let fields = [
+            event.title ?? "",
+            event.notes ?? "",
+            event.location ?? "",
+        ]
+        return fields.contains { $0.localizedCaseInsensitiveContains(query) }
+    }
+
+    private func parseURL(_ rawValue: String?, fieldName: String) throws -> URL? {
+        guard let rawValue else { return nil }
+        guard let url = URL(string: rawValue) else {
+            throw AppError.invalidArgument(message: "\(fieldName) must be a valid URL")
+        }
+        return url
+    }
+
+    private func isRecurring(_ event: EKEvent) -> Bool {
+        !(event.recurrenceRules?.isEmpty ?? true)
+    }
+
+    private func ensureWritable(_ calendar: EKCalendar) throws {
+        guard calendar.allowsContentModifications else {
+            throw AppError.sourceNotWritable(message: "Target calendar is read-only")
+        }
+    }
+
+    private func save(_ event: EKEvent, recurring: Bool) throws {
+        do {
+            try store.save(event, span: recurring ? .thisEvent : .thisEvent, commit: true)
+        } catch {
+            throw AppError.saveFailed(message: "Failed to save event")
+        }
+    }
+}

@@ -1,0 +1,68 @@
+# EventKit CLI
+
+- name: `eventkit-cli`
+- description: `macOS の EventKit を使って Apple Reminders と Apple Calendar を JSON-only で操作する CLI。ID 解決後に reminder/event の取得・作成・更新・削除を行うときに使う。`
+- metadata:
+  - os: `darwin`
+  - requires:
+    - `eventkit`
+
+## いつ使うか
+
+- Apple Reminders の一覧取得、詳細取得、作成、更新、完了、削除を行うとき
+- Reminder list や Calendar の ID を解決したいとき
+- Apple Calendar のイベント一覧取得、詳細取得、作成、更新、削除を行うとき
+
+## 使わないとき
+
+- 人間向けの整形テキスト出力が必要なとき
+- タイトル曖昧一致のまま更新や削除をしたいとき
+- recurrence、structured location、free slot など post-MVP 機能が必要なとき
+
+## 基本原則
+
+- 出力は常に JSON
+- 変更系は必ず ID 指定
+- `create` / `update` は `--input-json` / `--input-file` / `--input-stdin` のいずれか 1 つを必須とする
+- `reminder list` の既定 `status` は `open`
+- `event list` は `--start` と `--end` が必須
+- 繰り返しイベントの `get` / `update` / `delete` は `id` に加えて `occurrenceDate` を指定する
+
+## 推奨フロー
+
+### Reminder
+
+1. `eventkit reminder-list list --writable-only`
+2. `eventkit reminder list --list-id <LIST_ID> --limit 10`
+3. 必要なら `eventkit reminder get --id <REMINDER_ID>`
+4. 変更時は `eventkit reminder update --id <REMINDER_ID> --input-json '<json>'`
+
+### Event
+
+1. `eventkit calendar list --writable-only`
+2. `eventkit event list --start <ISO8601> --end <ISO8601> --calendar-id <CALENDAR_ID>`
+3. 必要なら `eventkit event get --id <EVENT_ID> --occurrence-date <OCCURRENCE_DATE>`
+4. 変更時は `eventkit event update --id <EVENT_ID> --occurrence-date <OCCURRENCE_DATE> --input-json '<json>'`
+
+## 代表例
+
+```bash
+eventkit reminder create --input-json '{"title":"牛乳を買う","listId":"LIST_ID","priority":"medium"}'
+```
+
+```bash
+eventkit event list --start 2026-04-08T00:00:00+09:00 --end 2026-04-09T00:00:00+09:00 --limit 10
+```
+
+```bash
+printf '%s' '{"title":"会議","calendarId":"CAL_ID","start":"2026-04-10T14:00:00+09:00","end":"2026-04-10T15:00:00+09:00"}' | eventkit event create --input-stdin
+```
+
+## エラー時の扱い
+
+- `PERMISSION_DENIED`: システム設定の Calendars / Reminders 権限を案内する
+- `NOT_FOUND`: ID が失効した可能性がある。`list` / `get` で再取得する
+- `INVALID_ARGUMENT`: 日時のオフセット漏れ、必須項目不足、フォーマット混在を見直す
+- `JSON_INPUT_INVALID`: JSON 構文または shape を修正する
+- `SOURCE_NOT_WRITABLE`: `--writable-only` 付きの list / calendar から選び直す
+- `SAVE_FAILED`: 一時失敗の可能性があるため再試行し、それでも失敗するならユーザーに報告する

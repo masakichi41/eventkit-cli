@@ -1,0 +1,24 @@
+{
+  "configurations": [
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:eventkit-cli}",
+      "name": "Debug eventkit",
+      "target": "eventkit",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug eventkit"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:eventkit-cli}",
+      "name": "Release eventkit",
+      "target": "eventkit",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release eventkit"
+    }
+  ]
+}

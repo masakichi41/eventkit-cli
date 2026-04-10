@@ -1,0 +1,60 @@
+import ArgumentParser
+import EventKitCore
+
+public struct EventListCommand: AsyncParsableCommand {
+    public static let configuration = CommandConfiguration(
+        commandName: "list",
+        abstract: "List events in a required time range"
+    )
+
+    @Option(name: .long, help: "Range start (ISO 8601 with offset)")
+    public var start: String
+
+    @Option(name: .long, help: "Range end (ISO 8601 with offset)")
+    public var end: String
+
+    @Option(name: .long, help: "Filter by calendar ID (repeatable)")
+    public var calendarId: [String] = []
+
+    @Option(name: .long, help: "Search in title, notes, and location")
+    public var query: String?
+
+    @Option(name: .long, help: "Maximum number of items to return")
+    public var limit = 10
+
+    @Option(name: .long, help: "Number of items to skip")
+    public var offset = 0
+
+    public init() {}
+
+    public func validate() throws {
+        guard limit >= 0 else {
+            throw AppError.invalidArgument(message: "--limit must be >= 0")
+        }
+        guard offset >= 0 else {
+            throw AppError.invalidArgument(message: "--offset must be >= 0")
+        }
+    }
+
+    public mutating func run() async {
+        await CommandSupport.run {
+            let provider = EventStoreProvider()
+            try await AuthorizationService(provider: provider).ensureCalendarAccess()
+
+            let parsedStart = try DateParsing.parseOffsetDateTime(start, fieldName: "start")
+            let parsedEnd = try DateParsing.parseOffsetDateTime(end, fieldName: "end")
+
+            let result = try EventService(provider: provider).list(
+                start: parsedStart,
+                end: parsedEnd,
+                calendarIds: calendarId,
+                query: query,
+                limit: limit,
+                offset: offset
+            )
+
+            let hasMore = offset + result.items.count < result.count
+            OutputWriter.writeList(result.items, count: result.count, hasMore: hasMore)
+        }
+    }
+}
