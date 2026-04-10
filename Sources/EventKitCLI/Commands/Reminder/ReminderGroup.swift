@@ -10,6 +10,7 @@ public struct ReminderGroup: AsyncParsableCommand {
             ReminderCreateCommand.self,
             ReminderUpdateCommand.self,
             ReminderCompleteCommand.self,
+            ReminderUncompleteCommand.self,
             ReminderDeleteCommand.self,
         ]
     )

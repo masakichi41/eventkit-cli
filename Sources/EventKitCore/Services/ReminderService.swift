@@ -113,6 +113,15 @@ public struct ReminderService {
         return ReminderDetailDTO(reminder: reminder)
     }
 
+    public func uncomplete(id: String) throws -> ReminderDetailDTO {
+        let reminder = try resolveReminder(id: id)
+        try ensureWritable(reminder.calendar)
+        reminder.isCompleted = false
+        reminder.completionDate = nil
+        try save(reminder)
+        return ReminderDetailDTO(reminder: reminder)
+    }
+
     public func delete(id: String) throws -> String {
         let reminder = try resolveReminder(id: id)
         try ensureWritable(reminder.calendar)

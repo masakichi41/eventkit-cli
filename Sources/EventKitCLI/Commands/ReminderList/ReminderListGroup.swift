@@ -6,6 +6,9 @@ public struct ReminderListGroup: AsyncParsableCommand {
         abstract: "Manage reminder lists",
         subcommands: [
             ReminderListListCommand.self,
+            ReminderListGetCommand.self,
+            ReminderListCreateCommand.self,
+            ReminderListDeleteCommand.self,
         ]
     )
 

@@ -6,6 +6,7 @@ public struct CalendarGroup: AsyncParsableCommand {
         abstract: "Manage calendars",
         subcommands: [
             CalendarListCommand.self,
+            CalendarGetCommand.self,
         ]
     )
 

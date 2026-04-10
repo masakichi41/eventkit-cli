@@ -9,15 +9,16 @@
 
 ## いつ使うか
 
-- Apple Reminders の一覧取得、詳細取得、作成、更新、完了、削除を行うとき
-- Reminder list や Calendar の ID を解決したいとき
+- Apple Reminders の一覧取得、詳細取得、作成、更新、完了、未完了戻し、削除を行うとき
+- Reminder list の一覧取得、詳細取得、作成、削除を行うとき
+- Calendar の一覧取得、詳細取得を行うとき
 - Apple Calendar のイベント一覧取得、詳細取得、作成、更新、削除を行うとき
 
 ## 使わないとき
 
 - 人間向けの整形テキスト出力が必要なとき
 - タイトル曖昧一致のまま更新や削除をしたいとき
-- recurrence、structured location、free slot など post-MVP 機能が必要なとき
+- recurrence、structured location、free slot 検索など未実装機能が必要なとき
 
 ## 基本原則
 
@@ -36,6 +37,19 @@
 2. `eventkit reminder list --list-id <LIST_ID> --limit 10`
 3. 必要なら `eventkit reminder get --id <REMINDER_ID>`
 4. 変更時は `eventkit reminder update --id <REMINDER_ID> --input-json '<json>'`
+5. 完了は `eventkit reminder complete --id <REMINDER_ID>`、戻しは `eventkit reminder uncomplete --id <REMINDER_ID>`
+
+### Reminder List
+
+1. `eventkit reminder-list list --writable-only --include-sources`
+2. 詳細取得: `eventkit reminder-list get --id <LIST_ID>`
+3. 作成: `eventkit reminder-list create --input-json '{"title":"新リスト"}'`
+4. 削除: `eventkit reminder-list delete --id <LIST_ID>`
+
+### Calendar
+
+1. `eventkit calendar list --writable-only`
+2. 詳細取得: `eventkit calendar get --id <CALENDAR_ID>`
 
 ### Event
 
@@ -48,6 +62,18 @@
 
 ```bash
 eventkit reminder create --input-json '{"title":"牛乳を買う","listId":"LIST_ID","priority":"medium"}'
+```
+
+```bash
+eventkit reminder uncomplete --id REMINDER_ID
+```
+
+```bash
+eventkit reminder-list create --input-json '{"title":"買い物リスト"}'
+```
+
+```bash
+eventkit calendar get --id CALENDAR_ID
 ```
 
 ```bash
