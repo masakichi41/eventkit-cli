@@ -1,0 +1,42 @@
+import ArgumentParser
+import EventKitCore
+
+public struct EventFindFreeSlotsCommand: AsyncParsableCommand {
+    public static let configuration = CommandConfiguration(
+        commandName: "find-free-slots",
+        abstract: "Find free time slots in a time range"
+    )
+
+    @Option(name: .long, help: "Range start (ISO 8601 with offset)")
+    public var start: String
+
+    @Option(name: .long, help: "Range end (ISO 8601 with offset)")
+    public var end: String
+
+    @Option(name: .long, help: "Filter by calendar ID (repeatable)")
+    public var calendarId: [String] = []
+
+    @Option(name: .long, help: "Minimum slot duration in minutes")
+    public var minDuration: Int = 30
+
+    public init() {}
+
+    public mutating func run() async {
+        await CommandSupport.run {
+            let provider = EventStoreProvider()
+            try await AuthorizationService(provider: provider).ensureCalendarAccess()
+
+            let parsedStart = try DateParsing.parseOffsetDateTime(start, fieldName: "start")
+            let parsedEnd = try DateParsing.parseOffsetDateTime(end, fieldName: "end")
+
+            let items = try FreeSlotService(provider: provider).findFreeSlots(
+                start: parsedStart,
+                end: parsedEnd,
+                calendarIds: calendarId,
+                minDuration: minDuration
+            )
+
+            OutputWriter.writeList(items, count: items.count)
+        }
+    }
+}

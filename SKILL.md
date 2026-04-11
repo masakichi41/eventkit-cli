@@ -20,7 +20,6 @@
 - タイトル曖昧一致のまま更新や削除をしたいとき
 - recurrence の作成・変更が必要なとき（読み取りは可能）
 - リマインダーの早期リマインダー設定が必要なとき（EventKit API 非対応）
-- free slot 検索が必要なとき
 
 ## 基本原則
 
@@ -30,6 +29,7 @@
 - `reminder list` の既定 `status` は `open`
 - `event list` は `--start` と `--end` が必須
 - 繰り返しイベントの `get` / `update` / `delete` は `id` に加えて `occurrenceDate` を指定する
+- 繰り返しイベントの `update` / `delete` で `--span future` を指定すると以降のオカレンスも変更（デフォルト: `this`）
 - `event create` / `event update` では `alarms` で通知を設定できる（例: `[{"offsetMinutes":-15}]` = 15分前通知）
 - `reminder get` / `event get` の出力に `recurrenceRules`、`alarms`、`structuredLocation`（イベントのみ）が含まれる（読み取り専用）
 
@@ -61,6 +61,7 @@
 2. `eventkit event list --start <ISO8601> --end <ISO8601> --calendar-id <CALENDAR_ID>`
 3. 必要なら `eventkit event get --id <EVENT_ID> --occurrence-date <OCCURRENCE_DATE>`
 4. 変更時は `eventkit event update --id <EVENT_ID> --occurrence-date <OCCURRENCE_DATE> --input-json '<json>'`
+5. 空き時間検索: `eventkit event find-free-slots --start <ISO8601> --end <ISO8601> [--min-duration <minutes>]`
 
 ## 代表例
 

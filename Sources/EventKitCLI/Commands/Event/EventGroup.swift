@@ -10,6 +10,7 @@ public struct EventGroup: AsyncParsableCommand {
             EventCreateCommand.self,
             EventUpdateCommand.self,
             EventDeleteCommand.self,
+            EventFindFreeSlotsCommand.self,
         ]
     )
 

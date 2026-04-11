@@ -58,11 +58,11 @@ public struct EventService {
             AlarmHelpers.applyRelativeAlarms(alarmInputs, to: event)
         }
 
-        try save(event, recurring: false)
+        try save(event, span: .thisEvent)
         return EventDetailDTO(event: event)
     }
 
-    public func update(id: String, occurrenceDate: String?, patch: EventUpdatePatch) throws -> EventDetailDTO {
+    public func update(id: String, occurrenceDate: String?, patch: EventUpdatePatch, span: String = "this") throws -> EventDetailDTO {
         let event = try resolveEvent(id: id, occurrenceDate: occurrenceDate)
         try ensureWritable(event.calendar)
 
@@ -113,16 +113,18 @@ public struct EventService {
             }
         }
 
-        try save(event, recurring: isRecurring(event))
+        let ekSpan = try parseSpan(span, recurring: isRecurring(event))
+        try save(event, span: ekSpan)
         return EventDetailDTO(event: event)
     }
 
-    public func delete(id: String, occurrenceDate: String?) throws -> String {
+    public func delete(id: String, occurrenceDate: String?, span: String = "this") throws -> String {
         let event = try resolveEvent(id: id, occurrenceDate: occurrenceDate)
         try ensureWritable(event.calendar)
 
+        let ekSpan = try parseSpan(span, recurring: isRecurring(event))
         do {
-            try store.remove(event, span: .thisEvent, commit: true)
+            try store.remove(event, span: ekSpan, commit: true)
             return id
         } catch {
             throw AppError.saveFailed(message: "Failed to delete event")
@@ -235,9 +237,20 @@ public struct EventService {
         }
     }
 
-    private func save(_ event: EKEvent, recurring: Bool) throws {
+    private func parseSpan(_ span: String, recurring: Bool) throws -> EKSpan {
+        switch span {
+        case "this": return .thisEvent
+        case "future":
+            guard recurring else { return .thisEvent }
+            return .futureEvents
+        default:
+            throw AppError.invalidArgument(message: "span must be 'this' or 'future'")
+        }
+    }
+
+    private func save(_ event: EKEvent, span: EKSpan) throws {
         do {
-            try store.save(event, span: recurring ? .thisEvent : .thisEvent, commit: true)
+            try store.save(event, span: span, commit: true)
         } catch {
             throw AppError.saveFailed(message: "Failed to save event")
         }

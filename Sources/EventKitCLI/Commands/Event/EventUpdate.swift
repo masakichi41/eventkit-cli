@@ -13,6 +13,9 @@ public struct EventUpdateCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Occurrence date for recurring events")
     public var occurrenceDate: String?
 
+    @Option(name: .long, help: "Span for recurring events: this, future")
+    public var span: String = "this"
+
     @OptionGroup public var input: JSONInputOptions
 
     public init() {}
@@ -25,7 +28,8 @@ public struct EventUpdateCommand: AsyncParsableCommand {
             let item = try EventService(provider: provider).update(
                 id: id,
                 occurrenceDate: occurrenceDate,
-                patch: patch
+                patch: patch,
+                span: span
             )
             OutputWriter.writeSuccess(item)
         }
