@@ -1,3 +1,4 @@
+import CoreLocation
 import EventKit
 import Foundation
 
@@ -15,6 +16,7 @@ public struct ReminderService {
         status: String,
         query: String?,
         priorities: [String],
+        tags: [String],
         dueStart: Date?,
         dueEnd: Date?,
         limit: Int,
@@ -30,6 +32,7 @@ public struct ReminderService {
                 matches(reminder: reminder, query: query)
                     && matches(reminder: reminder, priorities: normalizedPriorities)
                     && matches(reminder: reminder, dueStart: dueStart, dueEnd: dueEnd)
+                    && matches(reminder: reminder, tags: tags)
             }
             .sorted(by: reminderSort)
 
@@ -47,7 +50,7 @@ public struct ReminderService {
         let reminder = EKReminder(eventStore: store)
         reminder.calendar = calendar
         reminder.title = input.title
-        reminder.notes = input.notes
+        reminder.notes = TagHelper.inject(tags: input.tags, into: input.notes)
         reminder.url = try parseURL(input.url, fieldName: "url")
         reminder.priority = try parsePriority(input.priority).eventKitValue
 
@@ -55,6 +58,10 @@ public struct ReminderService {
             reminder.dueDateComponents = try DateParsing.reminderDueDateComponents(
                 from: DateParsing.parseReminderDueDate(dueDate)
             )
+        }
+
+        if let location = input.location {
+            reminder.addAlarm(try makeLocationAlarm(from: location))
         }
 
         try save(reminder)
@@ -79,8 +86,20 @@ public struct ReminderService {
             }
         }
 
-        if let notes = patch.notes {
-            reminder.notes = notes.value
+        if patch.notes != nil || patch.tags != nil {
+            let targetBody: String?
+            if let notesPatch = patch.notes {
+                targetBody = TagHelper.strip(from: notesPatch.value)
+            } else {
+                targetBody = TagHelper.strip(from: reminder.notes)
+            }
+            let targetTags: [String]
+            if let tagsPatch = patch.tags {
+                targetTags = tagsPatch.value ?? []
+            } else {
+                targetTags = TagHelper.extract(from: reminder.notes)
+            }
+            reminder.notes = TagHelper.inject(tags: targetTags, into: targetBody)
         }
 
         if let priority = patch.priority {
@@ -97,6 +116,13 @@ public struct ReminderService {
             }
             if let value = listId.value {
                 reminder.calendar = try resolveReminderCalendar(id: value, writableRequired: true)
+            }
+        }
+
+        if let location = patch.location {
+            removeLocationAlarms(from: reminder)
+            if let value = location.value {
+                reminder.addAlarm(try makeLocationAlarm(from: value))
             }
         }
 
@@ -208,6 +234,12 @@ public struct ReminderService {
         return priorities.contains(Priority(eventKitValue: reminder.priority))
     }
 
+    private func matches(reminder: EKReminder, tags: [String]) -> Bool {
+        guard !tags.isEmpty else { return true }
+        let reminderTags = Set(TagHelper.extract(from: reminder.notes))
+        return tags.allSatisfy { reminderTags.contains($0) }
+    }
+
     private func matches(reminder: EKReminder, dueStart: Date?, dueEnd: Date?) -> Bool {
         guard dueStart != nil || dueEnd != nil else { return true }
         guard let comparisonDate = DateParsing.comparisonDate(forReminderDueDate: reminder.dueDateComponents) else {
@@ -267,6 +299,38 @@ public struct ReminderService {
             try store.save(reminder, commit: true)
         } catch {
             throw AppError.saveFailed(message: "Failed to save reminder")
+        }
+    }
+
+    private func makeLocationAlarm(from input: StructuredLocationInput) throws -> EKAlarm {
+        let proximity = try parseProximity(input.proximity)
+        let structured = EKStructuredLocation(title: input.title)
+        structured.geoLocation = CLLocation(latitude: input.latitude, longitude: input.longitude)
+        if let radius = input.radius {
+            structured.radius = radius
+        }
+        let alarm = EKAlarm()
+        alarm.structuredLocation = structured
+        alarm.proximity = proximity
+        return alarm
+    }
+
+    private func parseProximity(_ raw: String?) throws -> EKAlarmProximity {
+        guard let raw else {
+            throw AppError.invalidArgument(message: "location.proximity is required (enter or leave)")
+        }
+        switch raw {
+        case "enter": return .enter
+        case "leave": return .leave
+        default:
+            throw AppError.invalidArgument(message: "location.proximity must be 'enter' or 'leave'")
+        }
+    }
+
+    private func removeLocationAlarms(from reminder: EKReminder) {
+        guard let alarms = reminder.alarms else { return }
+        for alarm in alarms where alarm.structuredLocation != nil {
+            reminder.removeAlarm(alarm)
         }
     }
 }

@@ -7,6 +7,8 @@ public struct ReminderCreateInput: Decodable {
     public let notes: String?
     public let priority: String?
     public let url: String?
+    public let tags: [String]?
+    public let location: StructuredLocationInput?
 }
 
 public enum Patchable<T: Decodable>: Decodable {
@@ -46,6 +48,8 @@ public struct ReminderUpdatePatch: Decodable {
     public let priority: Patchable<String>?
     public let url: Patchable<String>?
     public let listId: Patchable<String>?
+    public let tags: Patchable<[String]>?
+    public let location: Patchable<StructuredLocationInput>?
 
     private enum CodingKeys: String, CodingKey {
         case title
@@ -54,6 +58,8 @@ public struct ReminderUpdatePatch: Decodable {
         case priority
         case url
         case listId
+        case tags
+        case location
     }
 
     public init(from decoder: Decoder) throws {
@@ -64,6 +70,8 @@ public struct ReminderUpdatePatch: Decodable {
         self.priority = try container.decodePatchableIfPresent(String.self, forKey: .priority)
         self.url = try container.decodePatchableIfPresent(String.self, forKey: .url)
         self.listId = try container.decodePatchableIfPresent(String.self, forKey: .listId)
+        self.tags = try container.decodePatchableIfPresent([String].self, forKey: .tags)
+        self.location = try container.decodePatchableIfPresent(StructuredLocationInput.self, forKey: .location)
     }
 }
 

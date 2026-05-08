@@ -157,15 +157,21 @@ macOS の EventKit フレームワークを利用した統合 CLI ツールを S
 
 ### Phase 6: MVP 後の基本コマンドと拡張機能（後続）
 
+実装済み:
+
 - `reminder uncomplete`
-- `reminder-list get`
-- `reminder-list create` / `reminder-list delete`
+- `reminder-list get` / `create` / `delete`
 - `calendar get`
-- 繰り返しルール
-- アラーム詳細
-- ジオフェンス / structured location
-- タグ
-- free slot 検索
+- event のアラーム書き込み、`--span this|future`、`event find-free-slots`
+- reminder tags（`notes` 内 `#xxx`）
+- reminder geofence（座標直指定の位置アラーム）
+- event の structured location 書き込み
+
+実装しない（決定済み）:
+
+- reminder の繰り返しルール — 利用頻度が低い
+- reminder の時刻アラーム — EventKit 側の挙動が不安定
+- event の繰り返しルール書き込み — UI 設計コストが高い（読み取りは対応済み）
 
 ## 工数見積もり
 
@@ -190,12 +196,17 @@ macOS の EventKit フレームワークを利用した統合 CLI ツールを S
 - リマインダーとイベントの主要な read / mutate が JSON-only で一通り動く状態
 - SKILL.md は最小限の内容で配置
 
-**MVP 後の追加:**
+**MVP 後の追加（実装済み）:**
 - `reminder uncomplete`
 - `reminder-list get/create/delete`
 - `calendar get`
-- 繰り返しルール、ジオフェンス、アラーム詳細、空き時間検索
+- event アラーム書き込み、`--span this|future`、`event find-free-slots`
+- reminder tags（`notes` 内 `#xxx`）、reminder geofence（座標直指定）
+- event structured location 書き込み
 - SKILL.md を追加コマンドと拡張フィールドに合わせて拡充
+
+**実装しない（決定済み）:**
+- reminder の繰り返しルール、reminder の時刻アラーム、event の繰り返しルール書き込み
 
 ## 将来的な拡張の余地
 

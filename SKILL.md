@@ -18,8 +18,10 @@
 
 - 人間向けの整形テキスト出力が必要なとき
 - タイトル曖昧一致のまま更新や削除をしたいとき
-- recurrence の作成・変更が必要なとき（読み取りは可能）
-- リマインダーの早期リマインダー設定が必要なとき（EventKit API 非対応）
+- イベントの recurrence の作成・変更が必要なとき（読み取りは可能）
+- リマインダーの繰り返しルールの作成・変更が必要なとき（非対応）
+- リマインダーの時刻ベースのアラーム（「30分前」等）が必要なとき（EventKit 側の挙動が不安定で非対応、位置ベースのリマインダーのみ対応）
+- リマインダーのタグを Apple Reminders アプリの「本物のタグ」と連動させたいとき（本 CLI のタグは `notes` 内の `#xxx` 形式で疑似的に実装しているため、アプリ側の専用 UI とは連動しない）
 
 ## 基本原則
 
@@ -31,7 +33,11 @@
 - 繰り返しイベントの `get` / `update` / `delete` は `id` に加えて `occurrenceDate` を指定する
 - 繰り返しイベントの `update` / `delete` で `--span future` を指定すると以降のオカレンスも変更（デフォルト: `this`）
 - `event create` / `event update` では `alarms` で通知を設定できる（例: `[{"offsetMinutes":-15}]` = 15分前通知）
-- `reminder get` / `event get` の出力に `recurrenceRules`、`alarms`、`structuredLocation`（イベントのみ）が含まれる（読み取り専用）
+- `event create` / `event update` では `structuredLocation` で地図表示用の緯度経度付き場所を設定できる
+- `reminder create` / `reminder update` では `tags` で `#xxx` 形式のタグを設定できる（`notes` 末尾に埋め込まれる）
+- `reminder create` / `reminder update` では `location` で位置ベースのリマインダー（geofence）を設定できる。`proximity` は `"enter"` か `"leave"`
+- `reminder list --tag <tag>` でタグフィルタが可能（複数指定で AND マッチ）
+- `reminder get` / `event get` の出力に `recurrenceRules`、`alarms`、`structuredLocation`（イベントのみ）が含まれる（読み取り専用、書き込み不可のものは対象外）
 
 ## 推奨フロー
 
@@ -87,6 +93,22 @@ eventkit event list --start 2026-04-08T00:00:00+09:00 --end 2026-04-09T00:00:00+
 
 ```bash
 eventkit event create --input-json '{"title":"会議","calendarId":"CAL_ID","start":"2026-04-10T14:00:00+09:00","end":"2026-04-10T15:00:00+09:00","alarms":[{"offsetMinutes":-15}]}'
+```
+
+```bash
+eventkit reminder create --input-json '{"title":"買い物","listId":"LIST_ID","tags":["shopping","home"]}'
+```
+
+```bash
+eventkit reminder list --tag shopping --limit 20
+```
+
+```bash
+eventkit reminder create --input-json '{"title":"帰宅時にゴミ出し","listId":"LIST_ID","location":{"title":"自宅","latitude":35.6895,"longitude":139.6917,"radius":100,"proximity":"enter"}}'
+```
+
+```bash
+eventkit event create --input-json '{"title":"対面会議","calendarId":"CAL_ID","start":"2026-04-10T14:00:00+09:00","end":"2026-04-10T15:00:00+09:00","structuredLocation":{"title":"渋谷オフィス","latitude":35.6595,"longitude":139.7005}}'
 ```
 
 ## エラー時の扱い

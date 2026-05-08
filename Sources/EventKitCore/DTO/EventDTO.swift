@@ -74,7 +74,7 @@ public struct EventDetailDTO: Codable, Equatable {
             .map(AlarmDTO.init(alarm:))
         self.alarms = (filteredAlarms?.isEmpty ?? true) ? nil : filteredAlarms
 
-        self.structuredLocation = event.structuredLocation.map(StructuredLocationDTO.init(location:))
+        self.structuredLocation = event.structuredLocation.map { StructuredLocationDTO(location: $0) }
 
         self.calendar = .init(id: event.calendar.calendarIdentifier, title: event.calendar.title)
     }

@@ -204,19 +204,24 @@ OpenClaw から迷いなく使える状態にする。
 - 出力契約とエラーコードが docs に固定されている
 - Skill から JSON-only で一貫して利用できる
 
-## MVP 後の優先バックログ
+## MVP 後のバックログ状況
 
-優先度順:
+実装済み:
 
 1. `reminder uncomplete`
 2. `reminder-list get`
 3. `reminder-list create`
 4. `reminder-list delete`
 5. `calendar get`
-6. reminder recurrence
-7. reminder alarms
-8. reminder tags
-9. reminder geofence
-10. event recurrence
-11. event structured location
-12. free slot 検索
+6. event の alarms 書き込み（相対オフセット）
+7. event の `--span this|future` フラグ
+8. `event find-free-slots`
+9. reminder tags（`notes` 内 `#xxx`、list フィルタ対応）
+10. reminder geofence（座標直指定、`location` フィールド）
+11. event structured location 書き込み
+
+実装しない:
+
+- reminder recurrence — 利用頻度が低いため未対応（決定済み）
+- reminder の時刻アラーム — EventKit 側の挙動が不安定で信頼できないため未対応（決定済み）。位置アラームは実装済み
+- event recurrence 書き込み — UI 面の設計コストが高いため未対応（決定済み、読み取り DTO のみ対応）

@@ -183,6 +183,7 @@ eventkit calendar get
 - `--status <open|completed|all>`: デフォルトは `open`
 - `--query <text>`: タイトル、メモ、URL を対象に大文字小文字区別なしの部分一致検索（OR）
 - `--priority <none|low|medium|high>`: 複数指定可
+- `--tag <tag>`: タグ名でフィルタ。複数指定すると AND マッチ。`#` は付けない（例: `--tag shopping`）
 - `--due-start <iso8601>`: due なしのリマインダーは除外される。日付のみ `dueDate` は当日 `00:00:00`（システムローカル TZ）として比較
 - `--due-end <iso8601>`: due なしのリマインダーは除外される。日付のみ `dueDate` は当日 `00:00:00`（システムローカル TZ）として比較
 - `--limit <n>`: デフォルト 10
@@ -235,8 +236,16 @@ eventkit calendar get
     "dueDate": "2026-04-07T18:00:00+09:00",
     "hasDueTime": true,
     "completedAt": null,
-    "notes": "駅前の店で買う",
+    "notes": "駅前の店で買う\n\n#shopping #home",
+    "tags": ["shopping", "home"],
     "url": null,
+    "location": {
+      "title": "スーパー",
+      "latitude": 35.6895,
+      "longitude": 139.6917,
+      "radius": 100,
+      "proximity": "enter"
+    },
     "list": {
       "id": "LIST_ID",
       "title": "Inbox"
@@ -244,6 +253,9 @@ eventkit calendar get
   }
 }
 ```
+
+- `tags` は `notes` 内の `#xxx` トークンをパースした結果。EventKit 公開 API にタグは存在しないため、`notes` 末尾の `#shopping #home` 形式で永続化している。Apple Reminders アプリの「本物のタグ」とは連動しない
+- `location` は位置ベースのリマインダー（geofence）が設定されている場合のみ返る。時刻アラームは書き込み対象外のため、`alarms` フィールドは読み取り時のみ
 
 ### `eventkit reminder create`
 
@@ -260,9 +272,20 @@ eventkit calendar get
   "dueDate": "2026-04-07T18:00:00+09:00",
   "notes": "駅前の店で買う",
   "priority": "medium",
-  "url": "https://example.com"
+  "url": "https://example.com",
+  "tags": ["shopping", "home"],
+  "location": {
+    "title": "スーパー",
+    "latitude": 35.6895,
+    "longitude": 139.6917,
+    "radius": 100,
+    "proximity": "enter"
+  }
 }
 ```
+
+- `tags`: 省略可。指定すると `notes` に `#tag1 #tag2` 形式で付与される。`notes` 内の既存 `#xxx` は先に削除されて置き換わる
+- `location`: 省略可。位置ベースのリマインダー（geofence）を作る。`proximity` は `"enter"` か `"leave"` のいずれかが必須
 
 日付のみ期限の入力 JSON:
 
@@ -302,9 +325,15 @@ eventkit calendar get
   "notes": "ドラッグストアでも可",
   "priority": "high",
   "url": null,
-  "listId": "NEW_LIST_ID"
+  "listId": "NEW_LIST_ID",
+  "tags": ["shopping"],
+  "location": null
 }
 ```
+
+- `tags`: 省略すると既存タグを保持。`[]` で全タグを削除、`null` で全タグを削除（どちらも同じ結果）。値を渡すと全置換
+- `location`: 省略すると既存の位置アラームを保持。`null` で削除、値を渡すと置換
+- `notes` と `tags` を同時指定した場合、`notes` の本文 + `tags` の末尾付与で再正規化される。`notes` に `#xxx` が混ざっていても、`tags` 側が優先される
 
 返却:
 
@@ -534,10 +563,22 @@ eventkit calendar get
   "start": "2026-04-08T10:00:00+09:00",
   "end": "2026-04-08T10:30:00+09:00",
   "location": "Meeting Room A",
+  "structuredLocation": {
+    "title": "渋谷オフィス",
+    "latitude": 35.6595,
+    "longitude": 139.7005,
+    "radius": 50
+  },
   "notes": "Agenda in Notion",
-  "url": "https://example.com"
+  "url": "https://example.com",
+  "alarms": [{"offsetMinutes": -15}]
 }
 ```
+
+- `location`: 文字列の場所名。Apple Calendar で自由テキスト表示される
+- `structuredLocation`: 構造化された位置情報（省略可）。`title` + 緯度経度を指定すると Apple Calendar 上で地図表示される。`radius` は省略可
+- `location` と `structuredLocation` は併用可能（両方指定したら両方保存される）。単純に場所名だけを入れたい場合は `location` のみで十分
+- Zoom / Google Meet リンクは `url` もしくは `notes` 内の URL として保存する。EventKit の `url` フィールドは 1 本のみ
 
 終日イベントの入力 JSON:
 
@@ -584,11 +625,17 @@ eventkit calendar get
   "start": "2026-04-08T11:00:00+09:00",
   "end": "2026-04-08T11:30:00+09:00",
   "location": null,
+  "structuredLocation": {
+    "title": "渋谷オフィス",
+    "latitude": 35.6595,
+    "longitude": 139.7005
+  },
   "notes": "Updated agenda"
 }
 ```
 
-繰り返しイベントの場合、指定オカレンスのみ変更する（EventKit の `.thisEvent` span）。全オカレンスや以降の変更は post-MVP で `--span this|future` フラグとして追加予定。
+- `structuredLocation`: 未指定で既存保持、`null` で削除、値で置換。`radius` 省略可
+- 繰り返しイベントの場合、デフォルトは指定オカレンスのみ変更（`.thisEvent` span）。`--span future` を付けると以降のオカレンスも変更される
 
 返却:
 
@@ -603,30 +650,28 @@ eventkit calendar get
 
 繰り返しイベントの場合、`--occurrence-date` で指定したオカレンスのみ削除する（EventKit の `.thisEvent` span）。
 
-## MVP 範囲と後続拡張
+## 実装状況と対象外
 
-MVP に含める:
+実装済み:
 
-- reminder の基本 CRUD
-- reminder-list の list
-- calendar の list
+- reminder の基本 CRUD + uncomplete
+- reminder-list の list / get / create / delete
+- calendar の list / get
 - event の list / get / create / update / delete
+- reminder の tags（`notes` 内 `#xxx` 形式、list フィルタ対応）
+- reminder の geofence（位置ベースリマインダー、`location` フィールド）
+- event の structured location 書き込み
+- event の `--span this|future` フラグ（update / delete）
+- event の alarms 書き込み（相対オフセット）
+- free slot 検索（`event find-free-slots`）
 
-MVP 後に追加する基本コマンド:
+実装しない（対象外）:
 
-- reminder の uncomplete
-- reminder-list の get / create / delete
-- calendar の get
-
-MVP 後の拡張機能:
-
-- reminder の recurrence
-- reminder の alarms
-- reminder の geofence / structured location
-- reminder の tags
-- event の recurrence（`--span this|future` フラグ、`timeZone` フィールド含む）
-- event の structured location
-- free slot 検索
+- reminder の recurrence（繰り返しルール）— 利用頻度が低いため未対応。`reminder get` 出力の `recurrenceRules` フィールドは読み取り専用
+- reminder の時刻アラーム — EventKit 側の挙動が不安定で信頼できないため未対応。位置アラーム（上記 geofence）のみサポート
+- event の recurrence 書き込み — UI 面の設計コストが高いため未対応。`event get` 出力の `recurrenceRules` フィールドは読み取り専用
+- reminder のサブタスク — EventKit 公開 API で未サポート
+- イベントの attendees 管理 — EventKit 公開 API で未サポート
 
 後続追加でも既存の resource 階層と JSON 契約は変えない。
 拡張機能は、新しいフィールドを JSON 入力に追加しても既存コマンド名は変えない。

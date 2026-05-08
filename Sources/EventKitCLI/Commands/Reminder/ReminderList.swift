@@ -19,6 +19,9 @@ public struct ReminderListCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Filter by priority (repeatable): none, low, medium, high")
     public var priority: [String] = []
 
+    @Option(name: .long, help: "Filter by tag (repeatable, AND match, no leading #)")
+    public var tag: [String] = []
+
     @Option(name: .long, help: "Due date range start (ISO 8601 with offset)")
     public var dueStart: String?
 
@@ -55,6 +58,7 @@ public struct ReminderListCommand: AsyncParsableCommand {
                 status: status,
                 query: query,
                 priorities: priority,
+                tags: tag,
                 dueStart: parsedDueStart,
                 dueEnd: parsedDueEnd,
                 limit: limit,

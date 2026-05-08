@@ -6,6 +6,7 @@ public struct EventCreateInput: Decodable {
     public let start: String
     public let end: String
     public let location: String?
+    public let structuredLocation: StructuredLocationInput?
     public let notes: String?
     public let url: String?
     public let alarms: [AlarmInput]?
@@ -16,6 +17,7 @@ public struct EventUpdatePatch: Decodable {
     public let start: Patchable<String>?
     public let end: Patchable<String>?
     public let location: Patchable<String>?
+    public let structuredLocation: Patchable<StructuredLocationInput>?
     public let notes: Patchable<String>?
     public let url: Patchable<String>?
     public let calendarId: Patchable<String>?
@@ -26,6 +28,7 @@ public struct EventUpdatePatch: Decodable {
         case start
         case end
         case location
+        case structuredLocation
         case notes
         case url
         case calendarId
@@ -38,6 +41,7 @@ public struct EventUpdatePatch: Decodable {
         self.start = try container.decodePatchableIfPresent(String.self, forKey: .start)
         self.end = try container.decodePatchableIfPresent(String.self, forKey: .end)
         self.location = try container.decodePatchableIfPresent(String.self, forKey: .location)
+        self.structuredLocation = try container.decodePatchableIfPresent(StructuredLocationInput.self, forKey: .structuredLocation)
         self.notes = try container.decodePatchableIfPresent(String.self, forKey: .notes)
         self.url = try container.decodePatchableIfPresent(String.self, forKey: .url)
         self.calendarId = try container.decodePatchableIfPresent(String.self, forKey: .calendarId)

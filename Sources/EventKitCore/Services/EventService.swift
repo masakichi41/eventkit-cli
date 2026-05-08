@@ -1,3 +1,4 @@
+import CoreLocation
 import EventKit
 import Foundation
 
@@ -54,6 +55,10 @@ public struct EventService {
         event.notes = input.notes
         event.url = try parseURL(input.url, fieldName: "url")
 
+        if let structured = input.structuredLocation {
+            event.structuredLocation = makeStructuredLocation(from: structured)
+        }
+
         if let alarmInputs = input.alarms {
             AlarmHelpers.applyRelativeAlarms(alarmInputs, to: event)
         }
@@ -72,6 +77,14 @@ public struct EventService {
 
         if let location = patch.location {
             event.location = location.value
+        }
+
+        if let structuredLocation = patch.structuredLocation {
+            if structuredLocation.isNull {
+                event.structuredLocation = nil
+            } else if let value = structuredLocation.value {
+                event.structuredLocation = makeStructuredLocation(from: value)
+            }
         }
 
         if let notes = patch.notes {
@@ -254,5 +267,14 @@ public struct EventService {
         } catch {
             throw AppError.saveFailed(message: "Failed to save event")
         }
+    }
+
+    private func makeStructuredLocation(from input: StructuredLocationInput) -> EKStructuredLocation {
+        let location = EKStructuredLocation(title: input.title)
+        location.geoLocation = CLLocation(latitude: input.latitude, longitude: input.longitude)
+        if let radius = input.radius {
+            location.radius = radius
+        }
+        return location
     }
 }

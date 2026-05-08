@@ -15,6 +15,7 @@ let package = Package(
             name: "EventKitCore",
             linkerSettings: [
                 .linkedFramework("EventKit"),
+                .linkedFramework("CoreLocation"),
             ]
         ),
         .target(
