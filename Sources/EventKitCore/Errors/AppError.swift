@@ -5,9 +5,11 @@ public enum AppError: Error, Equatable {
     case jsonInputInvalid(message: String, details: [String: String]? = nil)
     case permissionDenied(message: String, details: [String: String]? = nil)
     case notFound(message: String, details: [String: String]? = nil)
+    case alreadyExists(message: String, details: [String: String]? = nil)
     case sourceNotWritable(message: String, details: [String: String]? = nil)
     case dateRangeInvalid(message: String, details: [String: String]? = nil)
     case saveFailed(message: String, details: [String: String]? = nil)
+    case ioFailed(message: String, details: [String: String]? = nil)
     case unsupportedFeature(message: String, details: [String: String]? = nil)
     case internalError(message: String, details: [String: String]? = nil)
 
@@ -17,9 +19,11 @@ public enum AppError: Error, Equatable {
         case .jsonInputInvalid: return "JSON_INPUT_INVALID"
         case .permissionDenied: return "PERMISSION_DENIED"
         case .notFound: return "NOT_FOUND"
+        case .alreadyExists: return "ALREADY_EXISTS"
         case .sourceNotWritable: return "SOURCE_NOT_WRITABLE"
         case .dateRangeInvalid: return "DATE_RANGE_INVALID"
         case .saveFailed: return "SAVE_FAILED"
+        case .ioFailed: return "IO_FAILED"
         case .unsupportedFeature: return "UNSUPPORTED_FEATURE"
         case .internalError: return "INTERNAL_ERROR"
         }
@@ -33,8 +37,10 @@ public enum AppError: Error, Equatable {
             return 3
         case .notFound:
             return 4
-        case .sourceNotWritable, .saveFailed:
+        case .sourceNotWritable, .saveFailed, .ioFailed:
             return 5
+        case .alreadyExists:
+            return 7
         case .unsupportedFeature:
             return 6
         case .internalError:
@@ -48,9 +54,11 @@ public enum AppError: Error, Equatable {
              .jsonInputInvalid(let message, _),
              .permissionDenied(let message, _),
              .notFound(let message, _),
+             .alreadyExists(let message, _),
              .sourceNotWritable(let message, _),
              .dateRangeInvalid(let message, _),
              .saveFailed(let message, _),
+             .ioFailed(let message, _),
              .unsupportedFeature(let message, _),
              .internalError(let message, _):
             return message
@@ -63,9 +71,11 @@ public enum AppError: Error, Equatable {
              .jsonInputInvalid(_, let details),
              .permissionDenied(_, let details),
              .notFound(_, let details),
+             .alreadyExists(_, let details),
              .sourceNotWritable(_, let details),
              .dateRangeInvalid(_, let details),
              .saveFailed(_, let details),
+             .ioFailed(_, let details),
              .unsupportedFeature(_, let details),
              .internalError(_, let details):
             return details

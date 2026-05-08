@@ -1,0 +1,57 @@
+# Decision 0004: Skill 同梱と install-skill コマンドの方針
+
+## 背景
+
+EventKit CLI は OpenClaw からの利用を主用途として設計しており、SKILL.md は MVP 完了時点で repo 直下に置かれている。ただし以下の課題がある。
+
+- 既存の `/SKILL.md` は YAML frontmatter ではなく bullet list 形式のため、OpenClaw のメタデータパーサーには通らない
+- ユーザーは `~/.openclaw/skills/eventkit-cli/` への配置を README から手動でやる必要がある
+- 将来 Claude Code skill 等の他 runtime に展開する余地が無い
+
+## 決定
+
+### Skill ソースの配置
+
+- repo 内に `Skills/openclaw/SKILL.md` を新設し、OpenClaw 用の YAML frontmatter 付き SKILL.md をここで管理する
+- 既存の `/SKILL.md` は人間向け readable doc として残し、本決定の対象外とする（並行運用）
+- 将来の他 runtime 対応のため `Skills/<runtime>/` の階層を採用する
+
+理由: 既存 `/SKILL.md` は README からリンクされ docs/skill-design-notes.md でも参照されており、書き換えコストと事故リスクが高い。`Skills/<runtime>/` 階層は他 runtime（Claude Code skill / Cursor rule 等）の追加コストを最小化する。
+
+### バイナリへの取り込み方式
+
+- `Skills/openclaw/` を Swift Package の resources として `EventKitCLI` ターゲットへ埋め込み、`Bundle.module` から読み出す
+- repo クローン無しでも `eventkit` バイナリ単体で skill 設置が完結する
+
+理由: `cp .build/release/eventkit /usr/local/bin/eventkit` のような配布形態でも壊れないこと、また将来 Homebrew 等での配布に進むときに resource ロードの単一ソースのままで済むこと。
+
+### サブコマンド形態
+
+- `eventkit install-skill openclaw` を採用する
+- `InstallSkillGroup` を root の subcommand に追加し、その下に runtime 別 subcommand（当面 `openclaw` のみ）を置く
+
+理由: 将来 `eventkit install-skill claude-code` を追加するときにコマンド名が破壊的にならない。単一コマンド `install-openclaw-skill` 形では追加時に重複が発生する。
+
+### 既定の設置先
+
+- `~/.openclaw/skills/eventkit-cli/` をデフォルトとする
+- `--dest <path>` で上書き可能。`~/` のみ `$HOME` に展開し、`~user` 形式は非対応
+
+理由: OpenClaw の skill 探索パスのうち、最も汎用的な「ユーザーグローバル」位置。workspace 単位で入れたいケースのみ `--dest` を要する。
+
+### 上書きポリシー
+
+- 既存ディレクトリが空でない場合は `ALREADY_EXISTS` を返す
+- `--force` 指定時は SKILL.md と関連ファイルを上書きする（同梱外のファイルは温存）
+- `--dry-run` 指定時は書き込まず、対象パスとファイル一覧を JSON で返す
+- `--force` と `--dry-run` の併用は `INVALID_ARGUMENT`
+
+理由: ユーザーが手動で SKILL.md を編集している可能性があるため、明示的な意思表示無しでの上書きを避ける。冪等性は `--force` で確保する。
+
+## 影響
+
+- `Package.swift` の `EventKitCLI` ターゲットに `resources` 設定が追加される
+- `Sources/EventKitCLI/Commands/InstallSkill/` ディレクトリと 2 ファイルが新設される
+- `Root.swift` の subcommands リストに `InstallSkillGroup.self` が加わる
+- `README.md` の「OpenClaw Skill として使う場合」記述が `eventkit install-skill openclaw` ベースに更新される
+- 既存の repo 直下 `/SKILL.md` は触らない（このため OpenClaw 用と人間用で 2 ファイル並行になる前提を受け入れる）

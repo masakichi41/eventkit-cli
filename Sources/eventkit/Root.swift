@@ -11,6 +11,7 @@ struct Root: AsyncParsableCommand {
             ReminderListGroup.self,
             CalendarGroup.self,
             EventGroup.self,
+            InstallSkillGroup.self,
         ]
     )
 }

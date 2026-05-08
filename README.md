@@ -1,0 +1,201 @@
+# eventkit-cli
+
+macOS の EventKit を使って Apple Reminders と Apple Calendar を JSON-only で操作する CLI。
+AI エージェント（OpenClaw 等）から `exec` で呼び出されることを主用途として設計されている。
+
+- 出力は常に JSON envelope（`{"ok": true, ...}` / `{"ok": false, "error": ...}`）
+- 変更系は ID 指定前提（曖昧一致での mutation はしない）
+- `create` / `update` の入力は `--input-json` / `--input-file` / `--input-stdin` の 3 系統
+
+## 動作要件
+
+- macOS 13 以降
+- Swift 5.9 以降（Xcode 15 同梱の toolchain で OK）
+- Apple Calendar / Apple Reminders への TCC アクセス権限
+
+## インストール
+
+OpenClaw から使えるようにするまでの 4 ステップ。
+
+### 1. ビルド
+
+```bash
+git clone https://github.com/masakichi41/eventkit-cli.git
+cd eventkit-cli
+swift build -c release
+```
+
+ビルド成果物は `.build/release/eventkit`。
+
+### 2. パスを通す
+
+```bash
+cp .build/release/eventkit /usr/local/bin/eventkit
+eventkit --help
+```
+
+`/usr/local/bin` 以外でも、`PATH` が通っているディレクトリならどこでもよい。
+
+### 3. TCC (Calendars / Reminders) 権限を付与
+
+eventkit は EventKit フレームワーク経由で Calendar / Reminders に触るため macOS の TCC 許可が要る。
+用途説明キー (`NSCalendarsFullAccessUsageDescription` / `NSRemindersFullAccessUsageDescription`) は実行バイナリの Info.plist に埋め込み済み。
+
+初回は Calendar と Reminders を 1 回ずつ叩いて、表示されるダイアログで「OK」を押す:
+
+```bash
+eventkit calendar list      # → Calendar 許可ダイアログ
+eventkit reminder-list list # → Reminders 許可ダイアログ
+```
+
+拒否してしまった / ダイアログが出なかったときは、System Settings → Privacy & Security → Calendars / Reminders で `eventkit`（または親プロセスの Terminal / OpenClaw）のトグルを ON にする。許可されていない状態で実行すると `PERMISSION_DENIED` (exit 3) が返る。
+
+### 4. OpenClaw に Skill を登録
+
+```bash
+eventkit install-skill openclaw
+```
+
+これで `~/.openclaw/skills/eventkit-cli/SKILL.md` に Skill が配置される。
+OpenClaw を再起動すれば Skill 一覧に現れ、Apple Reminders / Apple Calendar 関連の依頼を受けたときに自動で利用される。
+
+オプション:
+
+| フラグ | 用途 |
+|---|---|
+| `--dest <path>` | 設置先を変更（デフォルト `~/.openclaw/skills/eventkit-cli`） |
+| `--dry-run` | 書き込まず、設置内容を JSON で確認 |
+| `--force` | 既存ファイルを上書き |
+
+```bash
+# 何が入るか先に確認
+eventkit install-skill openclaw --dry-run
+
+# プロジェクトの workspace に入れる
+eventkit install-skill openclaw --dest /path/to/workspace/skills/eventkit-cli
+
+# 既存スキルを上書き
+eventkit install-skill openclaw --force
+```
+
+Skill 本体（`SKILL.md`）は `Sources/EventKitCLI/Skills/openclaw/SKILL.md` に同梱されており、
+ビルド成果物に埋め込まれる。内容を編集したい場合はそのファイルを書き換え、
+`swift build -c release` でビルドし直して `eventkit install-skill openclaw --force` で再配置する。
+
+## OpenClaw からの使い方
+
+Skill 登録 (Step 4) 後は、OpenClaw に普段どおり日本語または英語で話しかけるだけでよい。
+Skill の `description` が依頼内容を検出し、本文に書かれたフローに従って `eventkit` を呼び出す。
+
+例（左がユーザー発話、右が Skill が起動するコマンド）:
+
+| ユーザー発話 | Skill が起動する流れ |
+|---|---|
+| 「明日 14 時から 15 時に田中さんと打ち合わせ入れて」 | `calendar list` → 個人カレンダー判定 → `event create` |
+| 「牛乳と卵を買い物リストに追加」 | `reminder-list list` → 「買い物」リスト一致 → `reminder create` |
+| 「今週の予定教えて」 | 月〜日の範囲を計算 → `event list --start ... --end ...` |
+| 「14-17 時で 30 分空いてるところ教えて」 | `event find-free-slots --min-duration 30` |
+| 「会議の 15 分前にアラーム付けて」 | `event create` に `alarms: [{"offsetMinutes": -15}]` |
+| 「家に帰ったらゴミ出しのリマインダー」 | `reminder create` に geofence (`location` フィールド) |
+
+リスト名やカレンダー名が明示されなかった場合、Skill のルールに従って依頼内容に合うリスト・カレンダーを選ぶ（先頭要素を機械的に選ぶことはしない。判断がつかない場合は OpenClaw が候補をユーザーに提示して確認）。
+詳細な発話パターンと選択ルールは [`Sources/EventKitCLI/Skills/openclaw/SKILL.md`](Sources/EventKitCLI/Skills/openclaw/SKILL.md) を参照。
+
+## クイックスタート（直接実行）
+
+```bash
+# リスト一覧（書き込み可能なものだけ）
+eventkit reminder-list list --writable-only
+
+# リマインダー作成
+eventkit reminder create --input-json '{
+  "title": "牛乳を買う",
+  "listId": "LIST_ID",
+  "priority": "medium"
+}'
+
+# 期間指定でイベント一覧を取得
+eventkit event list \
+  --start 2026-04-08T00:00:00+09:00 \
+  --end   2026-04-09T00:00:00+09:00 \
+  --limit 10
+
+# 15 分前アラーム付きでイベント作成
+eventkit event create --input-json '{
+  "title": "会議",
+  "calendarId": "CAL_ID",
+  "start": "2026-04-10T14:00:00+09:00",
+  "end":   "2026-04-10T15:00:00+09:00",
+  "alarms": [{"offsetMinutes": -15}]
+}'
+```
+
+詳細な引数・JSON フォーマットは [`docs/cli-spec.md`](docs/cli-spec.md) を参照。
+
+## コマンド一覧
+
+| グループ | コマンド | 説明 |
+|---|---|---|
+| `reminder` | `list` / `get` / `create` / `update` / `complete` / `uncomplete` / `delete` | リマインダー CRUD |
+| `reminder-list` | `list` / `get` / `create` / `delete` | リマインダーリスト管理 |
+| `calendar` | `list` / `get` | カレンダー参照 |
+| `event` | `list` / `get` / `create` / `update` / `delete` / `find-free-slots` | イベント CRUD と空き時間検索 |
+| `install-skill` | `openclaw` | バンドル済み OpenClaw Skill の設置 |
+
+### サポートする拡張機能
+
+- イベントの **アラーム書き込み**（相対オフセット、例: `[{"offsetMinutes": -15}]`）
+- イベントの **structuredLocation 書き込み**（緯度経度付きで地図表示）
+- イベントの **`--span this|future` フラグ**（繰り返しイベントの単一/以降のオカレンス変更）
+- リマインダーの **タグ**（`notes` 内の `#xxx` 形式の疑似タグ、`reminder list --tag` フィルタ対応）
+- リマインダーの **位置ベース通知 (geofence)**（座標 + 半径 + enter/leave）
+- イベント・リマインダーの繰り返しルール、アラーム、structuredLocation の **読み取り**
+
+### 非対応（仕様上の決定事項）
+
+- リマインダーの繰り返しルールの作成・変更
+- リマインダーの時刻ベースアラーム（EventKit 側の挙動が不安定なため）
+- イベントの繰り返しルールの書き込み（読み取りのみ対応）
+- サブタスク、attendees の管理（EventKit 公開 API でのサポートが不十分）
+
+## プロジェクト構成
+
+```
+Sources/
+  EventKitCore/    EventKit ラッパー、DTO、Service 層
+  EventKitCLI/     swift-argument-parser ベースのコマンド定義
+    Skills/
+      openclaw/    OpenClaw Skill ソース（ビルド時にバイナリへ埋め込まれる）
+  eventkit/        実行エントリーポイント + Info.plist
+Tests/
+  EventKitCoreTests/
+  EventKitCLITests/
+docs/
+  cli-spec.md                          CLI 仕様の正
+  architecture.md                      アーキテクチャ概要
+  architecture-detail.md               アーキテクチャ詳細
+  implementation-plan.md               MVP 実装計画
+  implementation-plan-skill-install.md install-skill 実装計画
+  decisions/                           ADR
+SKILL.md           人間向け Skill リファレンス（OpenClaw 用は埋め込み版が正）
+PLAN.md            プロジェクト計画書
+```
+
+## 開発
+
+```bash
+swift build         # デバッグビルド
+swift test          # テスト実行
+swift run eventkit  # 実行（デバッグビルド）
+```
+
+## ドキュメント
+
+- [`Sources/EventKitCLI/Skills/openclaw/SKILL.md`](Sources/EventKitCLI/Skills/openclaw/SKILL.md) — OpenClaw 向け Skill 本体（`install-skill openclaw` で配置されるソース）
+- [`SKILL.md`](SKILL.md) — 人間向け Skill リファレンス（旧版）
+- [`docs/cli-spec.md`](docs/cli-spec.md) — CLI 仕様の正。各コマンドの引数と入出力 JSON
+- [`docs/architecture.md`](docs/architecture.md) / [`docs/architecture-detail.md`](docs/architecture-detail.md) — アーキテクチャ
+- [`docs/implementation-plan.md`](docs/implementation-plan.md) — MVP 実装計画
+- [`docs/implementation-plan-skill-install.md`](docs/implementation-plan-skill-install.md) — install-skill 実装計画
+- [`docs/decisions/`](docs/decisions/) — 設計判断記録（ADR）
+- [`PLAN.md`](PLAN.md) — プロジェクトの背景と全体計画
