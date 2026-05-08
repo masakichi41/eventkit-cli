@@ -10,7 +10,7 @@ public struct InstallSkillOpenClawCommand: AsyncParsableCommand {
 
     @Option(
         name: .long,
-        help: "Destination directory (default: ~/.openclaw/skills/eventkit-cli)"
+        help: "Destination directory (default: ~/.openclaw/workspace/skills/eventkit-cli)"
     )
     public var dest: String?
 
@@ -43,7 +43,7 @@ public struct InstallSkillOpenClawCommand: AsyncParsableCommand {
     }
 
     static func resolveDest(_ raw: String?) throws -> URL {
-        let raw = raw ?? "~/.openclaw/skills/eventkit-cli"
+        let raw = raw ?? "~/.openclaw/workspace/skills/eventkit-cli"
         if raw.isEmpty {
             throw AppError.invalidArgument(message: "--dest must not be empty")
         }

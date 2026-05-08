@@ -56,14 +56,14 @@ eventkit reminder-list list # → Reminders 許可ダイアログ
 eventkit install-skill openclaw
 ```
 
-これで `~/.openclaw/skills/eventkit-cli/SKILL.md` に Skill が配置される。
+これで `~/.openclaw/workspace/skills/eventkit-cli/SKILL.md` に Skill が配置される。
 OpenClaw を再起動すれば Skill 一覧に現れ、Apple Reminders / Apple Calendar 関連の依頼を受けたときに自動で利用される。
 
 オプション:
 
 | フラグ | 用途 |
 |---|---|
-| `--dest <path>` | 設置先を変更（デフォルト `~/.openclaw/skills/eventkit-cli`） |
+| `--dest <path>` | 設置先を変更（デフォルト `~/.openclaw/workspace/skills/eventkit-cli`） |
 | `--dry-run` | 書き込まず、設置内容を JSON で確認 |
 | `--force` | 既存ファイルを上書き |
 

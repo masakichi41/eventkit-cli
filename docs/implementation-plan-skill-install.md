@@ -4,7 +4,7 @@
 
 - 対象: OpenClaw から `eventkit` CLI を利用するための Skill 同梱と、ワンコマンド設置機能
 - 範囲外: ClawHub への publish、Claude Code skill / Cursor rule 等の他 runtime 対応（将来 `Skills/<runtime>/` を増やす想定で構造だけ用意）
-- 設置先デフォルト: `~/.openclaw/skills/eventkit-cli/`（OpenClaw のグローバル skill ディレクトリ）
+- 設置先デフォルト: `~/.openclaw/workspace/skills/eventkit-cli/`（OpenClaw のグローバル skill ディレクトリ）
 - 既存の repo 直下 `SKILL.md` は人間向け readable doc としてそのまま残す（OpenClaw 用とは別ソース）
 
 ## OpenClaw Skill 仕様の要点
@@ -80,7 +80,7 @@ metadata:
   - `InstallSkillOpenClaw.swift`（実体）
 - `Root.swift` の subcommands に `InstallSkillGroup.self` を追加
 - フラグ:
-  - `--dest <path>`（default: `$HOME/.openclaw/skills/eventkit-cli`）
+  - `--dest <path>`（default: `$HOME/.openclaw/workspace/skills/eventkit-cli`）
   - `--force`（既存ディレクトリの上書きを許可）
   - `--dry-run`（書き込まずに対象パスとファイル一覧のみ JSON で返す）
 - 出力: 既存コマンド同様の `OutputWriter.writeSuccess(...)` で envelope を返す
@@ -112,7 +112,7 @@ metadata:
 
 手動テスト:
 
-- `~/.openclaw/skills/eventkit-cli/` にインストールできる
+- `~/.openclaw/workspace/skills/eventkit-cli/` にインストールできる
 - OpenClaw を再起動 / `/new` で skill が一覧に現れる（OpenClaw 環境がある場合）
 
 ### Step 5. ドキュメント反映
@@ -122,7 +122,7 @@ README と既存 docs に install-skill 経路を反映する。
 
 作業:
 
-- `README.md` の「OpenClaw Skill として使う場合は ~/.openclaw/skills/...」記述を `eventkit install-skill openclaw` の案内に差し替え（手動コピーの手順は残しても良い）
+- `README.md` の「OpenClaw Skill として使う場合は ~/.openclaw/workspace/skills/...」記述を `eventkit install-skill openclaw` の案内に差し替え（手動コピーの手順は残しても良い）
 - `docs/cli-spec.md` に `install-skill openclaw` の項を追加
 - ADR `docs/decisions/0004-skill-install.md` を追加（別ファイル参照）
 
@@ -139,7 +139,7 @@ README と既存 docs に install-skill 経路を反映する。
 
 ## 完了条件
 
-- `eventkit install-skill openclaw` が単独実行で `~/.openclaw/skills/eventkit-cli/SKILL.md` を設置できる
+- `eventkit install-skill openclaw` が単独実行で `~/.openclaw/workspace/skills/eventkit-cli/SKILL.md` を設置できる
 - バイナリを `/usr/local/bin/` にコピーした状態でも skill 設置が機能する（repo 不要）
 - 既存 13 コマンドの挙動とテストに退行が無い
 

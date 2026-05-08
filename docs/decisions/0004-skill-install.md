@@ -5,7 +5,7 @@
 EventKit CLI は OpenClaw からの利用を主用途として設計しており、SKILL.md は MVP 完了時点で repo 直下に置かれている。ただし以下の課題がある。
 
 - 既存の `/SKILL.md` は YAML frontmatter ではなく bullet list 形式のため、OpenClaw のメタデータパーサーには通らない
-- ユーザーは `~/.openclaw/skills/eventkit-cli/` への配置を README から手動でやる必要がある
+- ユーザーは `~/.openclaw/workspace/skills/eventkit-cli/` への配置を README から手動でやる必要がある
 - 将来 Claude Code skill 等の他 runtime に展開する余地が無い
 
 ## 決定
@@ -34,10 +34,10 @@ EventKit CLI は OpenClaw からの利用を主用途として設計しており
 
 ### 既定の設置先
 
-- `~/.openclaw/skills/eventkit-cli/` をデフォルトとする
+- `~/.openclaw/workspace/skills/eventkit-cli/` をデフォルトとする
 - `--dest <path>` で上書き可能。`~/` のみ `$HOME` に展開し、`~user` 形式は非対応
 
-理由: OpenClaw の skill 探索パスのうち、最も汎用的な「ユーザーグローバル」位置。workspace 単位で入れたいケースのみ `--dest` を要する。
+理由: OpenClaw の既定 workspace は `~/.openclaw/workspace/` に置かれ、その配下の `skills/<name>/SKILL.md` が skill 探索パスのうち最高優先度に該当する。ユーザーが workspace を独自配置している場合のみ `--dest` を要する。
 
 ### 上書きポリシー
 
