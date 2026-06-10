@@ -131,14 +131,16 @@ public struct EventService {
         return EventDetailDTO(event: event)
     }
 
-    public func delete(id: String, occurrenceDate: String?, span: String = "this") throws -> String {
+    public func delete(id: String, occurrenceDate: String?, span: String = "this") throws -> (id: String, item: EventDetailDTO?) {
         let event = try resolveEvent(id: id, occurrenceDate: occurrenceDate)
         try ensureWritable(event.calendar)
 
         let ekSpan = try parseSpan(span, recurring: isRecurring(event))
+        // Snapshot the resolved (occurrence-specific) event before removal.
+        let snapshot = EventDetailDTO(event: event)
         do {
             try store.remove(event, span: ekSpan, commit: true)
-            return id
+            return (id, snapshot)
         } catch {
             throw AppError.saveFailed(message: "Failed to delete event")
         }

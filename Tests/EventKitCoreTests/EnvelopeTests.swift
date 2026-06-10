@@ -22,8 +22,23 @@ final class EnvelopeTests: XCTestCase {
     }
 
     func testDeleteEnvelopeEncoding() throws {
-        let data = try JSONCoding.encoder.encode(DeleteEnvelope(deletedId: "abc"))
+        let data = try JSONCoding.encoder.encode(DeleteEnvelope<NoDeletedItem>(deletedId: "abc"))
         XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"deletedId":"abc","ok":true}"#)
+    }
+
+    func testDeleteEnvelopeOmitsDeletedItemWhenNil() throws {
+        // Backward compatibility: a nil snapshot must not emit a `deletedItem` key.
+        let data = try JSONCoding.encoder.encode(DeleteEnvelope<SampleItem>(deletedId: "abc", deletedItem: nil))
+        XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"deletedId":"abc","ok":true}"#)
+    }
+
+    func testDeleteEnvelopeEncodingWithDeletedItem() throws {
+        let envelope = DeleteEnvelope(deletedId: "abc", deletedItem: SampleItem(id: "1"))
+        let data = try JSONCoding.encoder.encode(envelope)
+        XCTAssertEqual(
+            String(decoding: data, as: UTF8.self),
+            #"{"deletedId":"abc","deletedItem":{"id":"1"},"ok":true}"#
+        )
     }
 
     func testErrorEnvelopeEncoding() throws {

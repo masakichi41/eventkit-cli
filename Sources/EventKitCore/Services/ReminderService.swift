@@ -148,12 +148,14 @@ public struct ReminderService {
         return ReminderDetailDTO(reminder: reminder)
     }
 
-    public func delete(id: String) throws -> String {
+    public func delete(id: String) throws -> (id: String, item: ReminderDetailDTO?) {
         let reminder = try resolveReminder(id: id)
         try ensureWritable(reminder.calendar)
+        // Snapshot before removal so the response can report what was deleted.
+        let snapshot = ReminderDetailDTO(reminder: reminder)
         do {
             try store.remove(reminder, commit: true)
-            return id
+            return (id, snapshot)
         } catch {
             throw AppError.saveFailed(message: "Failed to delete reminder")
         }

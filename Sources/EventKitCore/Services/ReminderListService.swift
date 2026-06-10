@@ -43,7 +43,7 @@ public struct ReminderListService {
         return ReminderListDTO(calendar: calendar)
     }
 
-    public func delete(id: String) throws -> String {
+    public func delete(id: String) throws -> (id: String, item: ReminderListDTO?) {
         guard let calendar = store.calendar(withIdentifier: id),
               store.calendars(for: .reminder).contains(where: { $0.calendarIdentifier == id }) else {
             throw AppError.notFound(message: "Reminder list was not found")
@@ -51,9 +51,11 @@ public struct ReminderListService {
         guard calendar.allowsContentModifications else {
             throw AppError.sourceNotWritable(message: "Target reminder list is read-only")
         }
+        // Snapshot before removal so the response can report what was deleted.
+        let snapshot = ReminderListDTO(calendar: calendar)
         do {
             try store.removeCalendar(calendar, commit: true)
-            return id
+            return (id, snapshot)
         } catch {
             throw AppError.saveFailed(message: "Failed to delete reminder list")
         }

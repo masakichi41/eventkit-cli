@@ -16,8 +16,8 @@ public struct ReminderDeleteCommand: AsyncParsableCommand {
         await CommandSupport.run {
             let provider = EventStoreProvider()
             try await AuthorizationService(provider: provider).ensureReminderAccess()
-            let deletedId = try ReminderService(provider: provider).delete(id: id)
-            OutputWriter.writeDeleted(deletedId)
+            let deleted = try ReminderService(provider: provider).delete(id: id)
+            OutputWriter.writeDeleted(deleted.id, item: deleted.item)
         }
     }
 }

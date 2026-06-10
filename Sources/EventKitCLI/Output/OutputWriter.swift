@@ -11,7 +11,11 @@ public enum OutputWriter {
     }
 
     public static func writeDeleted(_ id: String) {
-        write(DeleteEnvelope(deletedId: id))
+        write(DeleteEnvelope<NoDeletedItem>(deletedId: id))
+    }
+
+    public static func writeDeleted<T: Encodable>(_ id: String, item: T?) {
+        write(DeleteEnvelope(deletedId: id, deletedItem: item))
     }
 
     public static func writeError(_ error: AppError) {

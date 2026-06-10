@@ -22,8 +22,8 @@ public struct EventDeleteCommand: AsyncParsableCommand {
         await CommandSupport.run {
             let provider = EventStoreProvider()
             try await AuthorizationService(provider: provider).ensureCalendarAccess()
-            let deletedId = try EventService(provider: provider).delete(id: id, occurrenceDate: occurrenceDate, span: span)
-            OutputWriter.writeDeleted(deletedId)
+            let deleted = try EventService(provider: provider).delete(id: id, occurrenceDate: occurrenceDate, span: span)
+            OutputWriter.writeDeleted(deleted.id, item: deleted.item)
         }
     }
 }

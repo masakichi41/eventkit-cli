@@ -22,13 +22,37 @@ public struct ListEnvelope<T: Encodable>: Encodable {
     }
 }
 
-public struct DeleteEnvelope: Encodable {
+public struct DeleteEnvelope<Item: Encodable>: Encodable {
     public let ok = true
     public let deletedId: String
+    public let deletedItem: Item?
 
-    public init(deletedId: String) {
+    public init(deletedId: String, deletedItem: Item? = nil) {
         self.deletedId = deletedId
+        self.deletedItem = deletedItem
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case ok
+        case deletedId
+        case deletedItem
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ok, forKey: .ok)
+        try container.encode(deletedId, forKey: .deletedId)
+        // Omit `deletedItem` entirely when the snapshot is unavailable so the
+        // response stays backward compatible (`{"ok":true,"deletedId":"..."}`).
+        try container.encodeIfPresent(deletedItem, forKey: .deletedItem)
+    }
+}
+
+/// Placeholder item type for delete responses that carry no snapshot.
+/// Encodes to nothing on its own; only used as `DeleteEnvelope<NoDeletedItem>`'s
+/// generic argument when `deletedItem` is `nil`.
+public struct NoDeletedItem: Encodable {
+    public init() {}
 }
 
 public struct ErrorEnvelope: Encodable {
