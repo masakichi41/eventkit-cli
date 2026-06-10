@@ -43,6 +43,27 @@ final class ReminderCommandParsingTests: XCTestCase {
         }
     }
 
+    // MARK: - create --if-duplicate
+
+    func testCreateDefaultsToWarnPolicy() throws {
+        let command = try ReminderCreateCommand.parse(["--input-json", "{}"])
+        XCTAssertEqual(command.ifDuplicate, .warn)
+    }
+
+    func testCreateParsesWarnPolicy() throws {
+        let command = try ReminderCreateCommand.parse(["--input-json", "{}", "--if-duplicate", "warn"])
+        XCTAssertEqual(command.ifDuplicate, .warn)
+    }
+
+    func testCreateParsesSkipPolicy() throws {
+        let command = try ReminderCreateCommand.parse(["--input-json", "{}", "--if-duplicate", "skip"])
+        XCTAssertEqual(command.ifDuplicate, .skip)
+    }
+
+    func testCreateRejectsUnknownPolicy() {
+        XCTAssertThrowsError(try ReminderCreateCommand.parse(["--input-json", "{}", "--if-duplicate", "bogus"]))
+    }
+
     // MARK: - dedup shared helper
 
     func testDuplicateIdsCollapseToSingleDistinctId() throws {

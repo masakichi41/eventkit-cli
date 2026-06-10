@@ -89,6 +89,59 @@ public struct ReminderService {
         return ReminderDetailDTO(reminder: reminder)
     }
 
+    /// Create a reminder, guarding against accidental duplicates.
+    ///
+    /// A duplicate is an existing **open** reminder in the same list with the same
+    /// title (trimmed, case-insensitive) and the same due date (both nil counts as
+    /// a match; date-only and timed due dates are distinct). When one is found:
+    /// - `.warn`: the new reminder is still created and a warning is attached.
+    /// - `.skip`: nothing is created and the existing reminder is returned with
+    ///   `skipped == true`.
+    public func create(
+        input: ReminderCreateInput,
+        ifDuplicate policy: DuplicatePolicy
+    ) async throws -> CreateResult<ReminderDetailDTO> {
+        let calendar = try resolveReminderCalendarForWrite(id: input.listId, title: input.listTitle)
+        let inputDue = try input.dueDate.map { try DateParsing.parseReminderDueDateAllowingRelative($0) }
+
+        let existing = try await findDuplicate(title: input.title, dueDate: inputDue, in: calendar)
+
+        if let existing {
+            let warning = Warning(
+                code: duplicateSuspectedCode,
+                duplicateOf: existing.calendarItemIdentifier,
+                message: "A reminder with the same title and due date already exists in this list."
+            )
+            if policy == .skip {
+                return CreateResult(item: ReminderDetailDTO(reminder: existing), warning: warning, skipped: true)
+            }
+            let reminder = try prepareReminder(from: input)
+            try save(reminder)
+            return CreateResult(item: ReminderDetailDTO(reminder: reminder), warning: warning, skipped: false)
+        }
+
+        let reminder = try prepareReminder(from: input)
+        try save(reminder)
+        return CreateResult(item: ReminderDetailDTO(reminder: reminder))
+    }
+
+    /// Returns the first open reminder in `calendar` whose title and due date
+    /// match, or `nil` when there is no suspected duplicate.
+    private func findDuplicate(
+        title: String,
+        dueDate: DateValue?,
+        in calendar: EKCalendar
+    ) async throws -> EKReminder? {
+        let openReminders = try await fetchReminders(status: "open", calendars: [calendar])
+        return openReminders.first { candidate in
+            DuplicateMatcher.titlesMatch(candidate.title, title)
+                && DuplicateMatcher.dueDatesMatch(
+                    DuplicateMatcher.dueDateValue(from: candidate.dueDateComponents),
+                    dueDate
+                )
+        }
+    }
+
     /// Maximum number of items accepted in a single batch `create` request.
     public static let maxBatchCreateItems = 50
 

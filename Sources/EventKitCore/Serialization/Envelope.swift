@@ -1,11 +1,52 @@
 import Foundation
 
+/// A non-fatal advisory attached to an otherwise successful response.
+///
+/// Currently only emitted by create commands when a likely-duplicate item is
+/// detected. `duplicateOf` is the identifier of the pre-existing item the new
+/// request appears to duplicate.
+public struct Warning: Encodable, Equatable {
+    public let code: String
+    public let duplicateOf: String
+    public let message: String
+
+    public init(code: String, duplicateOf: String, message: String) {
+        self.code = code
+        self.duplicateOf = duplicateOf
+        self.message = message
+    }
+}
+
 public struct SuccessEnvelope<T: Encodable>: Encodable {
     public let ok = true
     public let item: T
+    /// Non-fatal advisory (e.g. a suspected duplicate). Omitted when nil.
+    public let warning: Warning?
+    /// `true` when the item already existed and creation was skipped. Omitted
+    /// when nil so the default success shape stays byte-for-byte unchanged.
+    public let skipped: Bool?
 
-    public init(item: T) {
+    public init(item: T, warning: Warning? = nil, skipped: Bool? = nil) {
         self.item = item
+        self.warning = warning
+        self.skipped = skipped
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ok
+        case item
+        case warning
+        case skipped
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ok, forKey: .ok)
+        try container.encode(item, forKey: .item)
+        // Omit `warning` / `skipped` entirely when absent so the no-duplicate
+        // response remains identical to the original `{"item":...,"ok":true}`.
+        try container.encodeIfPresent(warning, forKey: .warning)
+        try container.encodeIfPresent(skipped, forKey: .skipped)
     }
 }
 

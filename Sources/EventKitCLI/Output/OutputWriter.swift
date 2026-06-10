@@ -6,6 +6,13 @@ public enum OutputWriter {
         write(SuccessEnvelope(item: item))
     }
 
+    /// Success response that may carry a non-fatal `warning` and/or a `skipped`
+    /// flag. Both are omitted from the JSON when nil, so passing nils yields the
+    /// exact same bytes as `writeSuccess(_:)`.
+    public static func writeSuccess<T: Encodable>(_ item: T, warning: Warning?, skipped: Bool?) {
+        write(SuccessEnvelope(item: item, warning: warning, skipped: skipped))
+    }
+
     public static func writeList<T: Encodable>(
         _ items: [T],
         count: Int,

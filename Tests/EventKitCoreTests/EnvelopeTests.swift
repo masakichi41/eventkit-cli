@@ -11,6 +11,56 @@ final class EnvelopeTests: XCTestCase {
         XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"item":{"id":"1"},"ok":true}"#)
     }
 
+    func testSuccessEnvelopeOmitsWarningAndSkippedWhenNil() throws {
+        // No-duplicate path must produce the exact same bytes as the original
+        // success shape (no `warning`, no `skipped` keys).
+        let data = try JSONCoding.encoder.encode(
+            SuccessEnvelope(item: SampleItem(id: "1"), warning: nil, skipped: nil)
+        )
+        XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"item":{"id":"1"},"ok":true}"#)
+    }
+
+    func testSuccessEnvelopeIncludesWarningWithoutSkipped() throws {
+        // warn policy: item is the newly created one, warning attached, no skipped.
+        let warning = Warning(
+            code: "DUPLICATE_SUSPECTED",
+            duplicateOf: "EXISTING_ID",
+            message: "A reminder with the same title and due date already exists in this list."
+        )
+        let data = try JSONCoding.encoder.encode(
+            SuccessEnvelope(item: SampleItem(id: "new"), warning: warning, skipped: nil)
+        )
+        XCTAssertEqual(
+            String(decoding: data, as: UTF8.self),
+            #"{"item":{"id":"new"},"ok":true,"warning":{"code":"DUPLICATE_SUSPECTED","duplicateOf":"EXISTING_ID","message":"A reminder with the same title and due date already exists in this list."}}"#
+        )
+    }
+
+    func testSuccessEnvelopeIncludesWarningAndSkipped() throws {
+        // skip policy: item is the existing one, skipped:true and warning present.
+        let warning = Warning(
+            code: "DUPLICATE_SUSPECTED",
+            duplicateOf: "EXISTING_ID",
+            message: "An event with the same title and start/end already exists in this calendar."
+        )
+        let data = try JSONCoding.encoder.encode(
+            SuccessEnvelope(item: SampleItem(id: "EXISTING_ID"), warning: warning, skipped: true)
+        )
+        XCTAssertEqual(
+            String(decoding: data, as: UTF8.self),
+            #"{"item":{"id":"EXISTING_ID"},"ok":true,"skipped":true,"warning":{"code":"DUPLICATE_SUSPECTED","duplicateOf":"EXISTING_ID","message":"An event with the same title and start/end already exists in this calendar."}}"#
+        )
+    }
+
+    func testWarningEncodesAllFields() throws {
+        let warning = Warning(code: "DUPLICATE_SUSPECTED", duplicateOf: "X", message: "m")
+        let data = try JSONCoding.encoder.encode(warning)
+        XCTAssertEqual(
+            String(decoding: data, as: UTF8.self),
+            #"{"code":"DUPLICATE_SUSPECTED","duplicateOf":"X","message":"m"}"#
+        )
+    }
+
     func testListEnvelopeEncodingWithHasMore() throws {
         let data = try JSONCoding.encoder.encode(ListEnvelope(items: [SampleItem(id: "1")], count: 2, hasMore: true))
         XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"count":2,"hasMore":true,"items":[{"id":"1"}],"ok":true}"#)

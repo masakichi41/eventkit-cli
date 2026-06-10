@@ -44,7 +44,65 @@ public struct EventService {
     public func create(input: EventCreateInput) throws -> EventDetailDTO {
         let calendar = try resolveEventCalendarForWrite(id: input.calendarId, title: input.calendarTitle)
         let range = try DateParsing.parseEventRangeAllowingRelative(start: input.start, end: input.end)
+        let event = try buildEvent(input: input, calendar: calendar, range: range)
+        try save(event, span: .thisEvent)
+        return EventDetailDTO(event: event)
+    }
 
+    /// Create an event, guarding against accidental duplicates.
+    ///
+    /// A duplicate is an existing event in the same calendar with the same title
+    /// (trimmed, case-insensitive) and the same start and end. When one is found:
+    /// - `.warn`: the new event is still created and a warning is attached.
+    /// - `.skip`: nothing is created and the existing event is returned with
+    ///   `skipped == true`.
+    public func create(
+        input: EventCreateInput,
+        ifDuplicate policy: DuplicatePolicy
+    ) throws -> CreateResult<EventDetailDTO> {
+        let calendar = try resolveEventCalendarForWrite(id: input.calendarId, title: input.calendarTitle)
+        let range = try DateParsing.parseEventRangeAllowingRelative(start: input.start, end: input.end)
+
+        if let existing = findDuplicate(title: input.title, range: range, in: calendar) {
+            let warning = Warning(
+                code: duplicateSuspectedCode,
+                duplicateOf: existing.calendarItemIdentifier,
+                message: "An event with the same title and start/end already exists in this calendar."
+            )
+            if policy == .skip {
+                return CreateResult(item: EventDetailDTO(event: existing), warning: warning, skipped: true)
+            }
+            let event = try buildEvent(input: input, calendar: calendar, range: range)
+            try save(event, span: .thisEvent)
+            return CreateResult(item: EventDetailDTO(event: event), warning: warning, skipped: false)
+        }
+
+        let event = try buildEvent(input: input, calendar: calendar, range: range)
+        try save(event, span: .thisEvent)
+        return CreateResult(item: EventDetailDTO(event: event))
+    }
+
+    /// Returns the first event in `calendar` whose title, start and end match, or
+    /// `nil` when there is no suspected duplicate. The fetch window spans ±1 day
+    /// around the new event's start, which is enough to surface any same-start
+    /// candidate regardless of its duration.
+    private func findDuplicate(
+        title: String,
+        range: EventDateRange,
+        in calendar: EKCalendar
+    ) -> EKEvent? {
+        let windowStart = range.startDate.addingTimeInterval(-86_400)
+        let windowEnd = range.startDate.addingTimeInterval(86_400)
+        let predicate = store.predicateForEvents(withStart: windowStart, end: windowEnd, calendars: [calendar])
+        return store.events(matching: predicate).first { candidate in
+            DuplicateMatcher.titlesMatch(candidate.title ?? "", title)
+                && candidate.isAllDay == range.allDay
+                && DuplicateMatcher.eventDatesMatch(candidate.startDate, range.startDate)
+                && DuplicateMatcher.eventDatesMatch(candidate.endDate, range.endDate)
+        }
+    }
+
+    private func buildEvent(input: EventCreateInput, calendar: EKCalendar, range: EventDateRange) throws -> EKEvent {
         let event = EKEvent(eventStore: store)
         event.calendar = calendar
         event.title = input.title
@@ -63,8 +121,7 @@ public struct EventService {
             AlarmHelpers.applyRelativeAlarms(alarmInputs, to: event)
         }
 
-        try save(event, span: .thisEvent)
-        return EventDetailDTO(event: event)
+        return event
     }
 
     public func update(id: String, occurrenceDate: String?, patch: EventUpdatePatch, span: String = "this") throws -> EventDetailDTO {

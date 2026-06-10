@@ -51,6 +51,12 @@ public struct ReminderCreateCommand: AsyncParsableCommand {
         """
     )
 
+    @Option(
+        name: .long,
+        help: "What to do when a duplicate (same title + due date) open reminder exists in the list: warn (create anyway, add a warning; default) | skip (return the existing reminder, create nothing)"
+    )
+    public var ifDuplicate: DuplicatePolicy = .warn
+
     @OptionGroup public var input: JSONInputOptions
 
     public init() {}
@@ -66,8 +72,19 @@ public struct ReminderCreateCommand: AsyncParsableCommand {
             // a single object keeps the legacy `{"ok":true,"item":{...}}` shape.
             switch try input.decode(ReminderCreateRequest.self) {
             case .single(let item):
-                OutputWriter.writeSuccess(try service.create(input: item))
+                let result = try await service.create(input: item, ifDuplicate: ifDuplicate)
+                OutputWriter.writeSuccess(
+                    result.item,
+                    warning: result.warning,
+                    skipped: result.skipped ? true : nil
+                )
             case .batch(let inputs):
+                guard ifDuplicate != .skip else {
+                    throw AppError.invalidArgument(
+                        message: "--if-duplicate skip is not supported with batch items",
+                        hint: "Create items one at a time to use skip, or drop --if-duplicate for the batch."
+                    )
+                }
                 let items = try service.create(inputs: inputs)
                 OutputWriter.writeList(items, count: items.count)
             }

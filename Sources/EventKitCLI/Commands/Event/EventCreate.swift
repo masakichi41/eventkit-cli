@@ -44,6 +44,12 @@ public struct EventCreateCommand: AsyncParsableCommand {
         """
     )
 
+    @Option(
+        name: .long,
+        help: "What to do when a duplicate (same title + start + end) event exists in the calendar: warn (create anyway, add a warning; default) | skip (return the existing event, create nothing)"
+    )
+    public var ifDuplicate: DuplicatePolicy = .warn
+
     @OptionGroup public var input: JSONInputOptions
 
     public init() {}
@@ -53,8 +59,13 @@ public struct EventCreateCommand: AsyncParsableCommand {
             let provider = EventStoreProvider()
             try await AuthorizationService(provider: provider).ensureCalendarAccess()
             let decoded = try input.decode(EventCreateInput.self)
-            let item = try EventService(provider: provider).create(input: decoded)
-            OutputWriter.writeSuccess(item)
+            let result = try EventService(provider: provider)
+                .create(input: decoded, ifDuplicate: ifDuplicate)
+            OutputWriter.writeSuccess(
+                result.item,
+                warning: result.warning,
+                skipped: result.skipped ? true : nil
+            )
         }
     }
 }
