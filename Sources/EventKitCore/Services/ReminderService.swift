@@ -41,6 +41,44 @@ public struct ReminderService {
         return (page.map(ReminderSummaryDTO.init), count)
     }
 
+    /// Fetches open reminders and partitions them for an agenda view of a single day.
+    ///
+    /// - `due`: reminders whose due date falls within `[rangeStart, rangeEnd)` (half-open).
+    /// - `overdue`: reminders whose due date is strictly before `rangeStart`.
+    ///
+    /// Both groups are sorted by due date ascending. Reminders without a due date are
+    /// excluded from both groups. Each group reports its total count before truncation
+    /// so callers can apply a cap and still detect overflow.
+    public func agenda(
+        listIds: [String],
+        rangeStart: Date,
+        rangeEnd: Date
+    ) async throws -> (due: (items: [ReminderSummaryDTO], count: Int), overdue: (items: [ReminderSummaryDTO], count: Int)) {
+        let calendars = resolveReminderCalendars(listIds: listIds)
+        let reminders = try await fetchReminders(status: "open", calendars: calendars)
+
+        var due: [EKReminder] = []
+        var overdue: [EKReminder] = []
+        for reminder in reminders {
+            guard let comparisonDate = DateParsing.comparisonDate(forReminderDueDate: reminder.dueDateComponents) else {
+                continue
+            }
+            if comparisonDate < rangeStart {
+                overdue.append(reminder)
+            } else if comparisonDate < rangeEnd {
+                due.append(reminder)
+            }
+        }
+
+        due.sort(by: reminderSort)
+        overdue.sort(by: reminderSort)
+
+        return (
+            due: (due.map(ReminderSummaryDTO.init), due.count),
+            overdue: (overdue.map(ReminderSummaryDTO.init), overdue.count)
+        )
+    }
+
     public func get(id: String) throws -> ReminderDetailDTO {
         try ReminderDetailDTO(reminder: resolveReminder(id: id))
     }

@@ -37,6 +37,48 @@ public struct ListEnvelope<T: Encodable>: Encodable {
     }
 }
 
+public struct AgendaEnvelope: Encodable {
+    public let ok = true
+    public let date: String
+    public let range: Range
+    public let events: [EventSummaryDTO]
+    public let eventCount: Int
+    public let dueReminders: [ReminderSummaryDTO]
+    public let dueReminderCount: Int
+    public let overdueReminders: [ReminderSummaryDTO]?
+    public let overdueReminderCount: Int?
+
+    public struct Range: Encodable {
+        public let start: String
+        public let end: String
+
+        public init(start: String, end: String) {
+            self.start = start
+            self.end = end
+        }
+    }
+
+    public init(
+        date: String,
+        range: Range,
+        events: [EventSummaryDTO],
+        eventCount: Int,
+        dueReminders: [ReminderSummaryDTO],
+        dueReminderCount: Int,
+        overdueReminders: [ReminderSummaryDTO]?,
+        overdueReminderCount: Int?
+    ) {
+        self.date = date
+        self.range = range
+        self.events = events
+        self.eventCount = eventCount
+        self.dueReminders = dueReminders
+        self.dueReminderCount = dueReminderCount
+        self.overdueReminders = overdueReminders
+        self.overdueReminderCount = overdueReminderCount
+    }
+}
+
 public struct DeleteEnvelope<Item: Encodable>: Encodable {
     public let ok = true
     public let deletedId: String
