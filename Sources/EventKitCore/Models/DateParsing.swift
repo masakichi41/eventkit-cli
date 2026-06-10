@@ -59,6 +59,73 @@ public enum DateValue: Equatable {
     case dateOnly(DateOnly)
 }
 
+/// A parsed relative date token (e.g. `today`, `+3d`, `-2h`).
+///
+/// Tokens are resolved against an injected `now` so resolution is deterministic
+/// and testable. The CLI knows the machine's real "now" even when an AI agent's
+/// notion of the current date has drifted.
+public enum RelativeDate: Equatable {
+    case today
+    case tomorrow
+    case yesterday
+    /// Offset in whole days relative to `now` (signed). `+Nd` / `-Nd`.
+    case days(Int)
+    /// Offset in whole hours relative to `now` (signed). `+Nh` / `-Nh`.
+    case hours(Int)
+
+    /// Parse a relative date token. Returns `nil` when `rawValue` is not a
+    /// recognized relative token, so callers can fall back to ISO 8601 parsing.
+    /// Matching is case-insensitive and surrounding whitespace is ignored.
+    public static func parse(_ rawValue: String) -> RelativeDate? {
+        let token = rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch token {
+        case "today":
+            return .today
+        case "tomorrow":
+            return .tomorrow
+        case "yesterday":
+            return .yesterday
+        default:
+            break
+        }
+
+        // +Nd / -Nd / +Nh / -Nh where N is a positive integer.
+        guard let signCharacter = token.first, signCharacter == "+" || signCharacter == "-",
+              let unitCharacter = token.last, unitCharacter == "d" || unitCharacter == "h" else {
+            return nil
+        }
+        let digits = token.dropFirst().dropLast()
+        guard !digits.isEmpty, digits.allSatisfy(\.isNumber), let magnitude = Int(digits), magnitude > 0 else {
+            return nil
+        }
+        let value = signCharacter == "-" ? -magnitude : magnitude
+        return unitCharacter == "d" ? .days(value) : .hours(value)
+    }
+}
+
+/// Result of parsing a value that may be either a relative token or an ISO 8601 datetime.
+public struct ResolvedDateTime: Equatable {
+    public let date: Date
+    public let wasRelative: Bool
+
+    public init(date: Date, wasRelative: Bool) {
+        self.date = date
+        self.wasRelative = wasRelative
+    }
+}
+
+/// Result of parsing a value that may be either a relative token, an ISO 8601
+/// datetime, or a date-only value.
+public struct ResolvedDateValue: Equatable {
+    public let value: DateValue
+    public let wasRelative: Bool
+
+    public init(value: DateValue, wasRelative: Bool) {
+        self.value = value
+        self.wasRelative = wasRelative
+    }
+}
+
 public struct EventDateRange: Equatable {
     public let allDay: Bool
     public let startDate: Date
@@ -92,11 +159,15 @@ public enum DateParsing {
 
     public static func parseOffsetDateTime(_ rawValue: String, fieldName: String) throws -> Date {
         guard hasExplicitOffset(rawValue) else {
-            throw AppError.invalidArgument(message: "\(fieldName) must include a timezone offset")
+            throw AppError.invalidArgument(
+                message: "\(fieldName) must include a timezone offset (or use a relative token such as today, +3d, -2h)"
+            )
         }
 
         guard let date = localISOFormatter.date(from: rawValue) else {
-            throw AppError.invalidArgument(message: "\(fieldName) must be ISO 8601 with timezone offset")
+            throw AppError.invalidArgument(
+                message: "\(fieldName) must be ISO 8601 with timezone offset (or a relative token such as today, +3d, -2h)"
+            )
         }
 
         return date
@@ -109,8 +180,110 @@ public enum DateParsing {
         return .dateOnly(try parseDateOnly(rawValue, fieldName: fieldName))
     }
 
+    // MARK: - Relative date resolution
+
+    /// Resolve a relative token in a datetime context.
+    ///
+    /// - `today`/`tomorrow`/`yesterday` resolve to the local day boundary (00:00:00).
+    /// - `+Nd`/`-Nd` resolve to `now` ± N×24h (continuous offset).
+    /// - `+Nh`/`-Nh` resolve to `now` ± N hours.
+    public static func resolveDateTime(
+        _ token: RelativeDate,
+        now: Date = Date(),
+        timeZone: TimeZone = .autoupdatingCurrent
+    ) throws -> Date {
+        var calendar = Calendar.autoupdatingCurrent
+        calendar.timeZone = timeZone
+        switch token {
+        case .today, .tomorrow, .yesterday:
+            let dayOffset = (token == .tomorrow) ? 1 : (token == .yesterday ? -1 : 0)
+            let startOfToday = calendar.startOfDay(for: now)
+            guard let resolved = calendar.date(byAdding: .day, value: dayOffset, to: startOfToday) else {
+                throw AppError.invalidArgument(message: "Could not resolve relative date token")
+            }
+            return resolved
+        case .days(let value):
+            return now.addingTimeInterval(TimeInterval(value) * 86_400)
+        case .hours(let value):
+            return now.addingTimeInterval(TimeInterval(value) * 3_600)
+        }
+    }
+
+    /// Resolve a relative token in a date-only context.
+    ///
+    /// - `today`/`tomorrow`/`yesterday` resolve to that local day's `YYYY-MM-DD`.
+    /// - `+Nd`/`-Nd` resolve to that many days from today.
+    /// - `+Nh`/`-Nh` are not meaningful for a date-only value and throw.
+    public static func resolveDateOnly(
+        _ token: RelativeDate,
+        fieldName: String,
+        now: Date = Date(),
+        timeZone: TimeZone = .autoupdatingCurrent
+    ) throws -> DateOnly {
+        let dayOffset: Int
+        switch token {
+        case .today:
+            dayOffset = 0
+        case .tomorrow:
+            dayOffset = 1
+        case .yesterday:
+            dayOffset = -1
+        case .days(let value):
+            dayOffset = value
+        case .hours:
+            throw AppError.invalidArgument(
+                message: "\(fieldName): hour offsets (+Nh/-Nh) are not allowed in a date-only context"
+            )
+        }
+
+        guard let today = DateOnly(date: now, timeZone: timeZone),
+              let resolved = today.addingDays(dayOffset, in: timeZone) else {
+            throw AppError.invalidArgument(message: "Could not resolve relative date token for \(fieldName)")
+        }
+        return resolved
+    }
+
+    /// Parse a value as either a relative token or an ISO 8601 datetime (offset required).
+    /// Used in datetime contexts: event list / find-free-slots range, reminder due filters.
+    public static func parseDateTimeAllowingRelative(
+        _ rawValue: String,
+        fieldName: String,
+        now: Date = Date(),
+        timeZone: TimeZone = .autoupdatingCurrent
+    ) throws -> ResolvedDateTime {
+        if let token = RelativeDate.parse(rawValue) {
+            return ResolvedDateTime(date: try resolveDateTime(token, now: now, timeZone: timeZone), wasRelative: true)
+        }
+        return ResolvedDateTime(date: try parseOffsetDateTime(rawValue, fieldName: fieldName), wasRelative: false)
+    }
+
+    /// Parse a value as either a relative token, an ISO 8601 datetime, or a date-only value.
+    /// Used in date-only-capable contexts: reminder dueDate, event start/end.
+    public static func parseDateValueAllowingRelative(
+        _ rawValue: String,
+        fieldName: String,
+        now: Date = Date(),
+        timeZone: TimeZone = .autoupdatingCurrent
+    ) throws -> ResolvedDateValue {
+        if let token = RelativeDate.parse(rawValue) {
+            let dateOnly = try resolveDateOnly(token, fieldName: fieldName, now: now, timeZone: timeZone)
+            return ResolvedDateValue(value: .dateOnly(dateOnly), wasRelative: true)
+        }
+        return ResolvedDateValue(value: try parseDateValue(rawValue, fieldName: fieldName), wasRelative: false)
+    }
+
     public static func parseReminderDueDate(_ rawValue: String) throws -> DateValue {
         try parseDateValue(rawValue, fieldName: "dueDate")
+    }
+
+    /// Parse a reminder `dueDate` allowing relative tokens. Relative tokens always
+    /// resolve to a date-only due date (use ISO 8601 when a specific time is needed).
+    public static func parseReminderDueDateAllowingRelative(
+        _ rawValue: String,
+        now: Date = Date(),
+        timeZone: TimeZone = .autoupdatingCurrent
+    ) throws -> DateValue {
+        try parseDateValueAllowingRelative(rawValue, fieldName: "dueDate", now: now, timeZone: timeZone).value
     }
 
     public static func reminderDueDateComponents(from value: DateValue) -> DateComponents {
@@ -152,7 +325,24 @@ public enum DateParsing {
     public static func parseEventRange(start rawStart: String, end rawEnd: String) throws -> EventDateRange {
         let startValue = try parseDateValue(rawStart, fieldName: "start")
         let endValue = try parseDateValue(rawEnd, fieldName: "end")
+        return try eventRange(start: startValue, end: endValue)
+    }
 
+    /// Parse an event range where either side may be a relative token, an ISO 8601
+    /// datetime, or a date-only value. Each token is resolved independently, then
+    /// the resolved forms must agree (same-format rule) just like `parseEventRange`.
+    public static func parseEventRangeAllowingRelative(
+        start rawStart: String,
+        end rawEnd: String,
+        now: Date = Date(),
+        timeZone: TimeZone = .autoupdatingCurrent
+    ) throws -> EventDateRange {
+        let startValue = try parseDateValueAllowingRelative(rawStart, fieldName: "start", now: now, timeZone: timeZone).value
+        let endValue = try parseDateValueAllowingRelative(rawEnd, fieldName: "end", now: now, timeZone: timeZone).value
+        return try eventRange(start: startValue, end: endValue)
+    }
+
+    private static func eventRange(start startValue: DateValue, end endValue: DateValue) throws -> EventDateRange {
         switch (startValue, endValue) {
         case (.dateTime(let startDate), .dateTime(let endDate)):
             guard startDate < endDate else {

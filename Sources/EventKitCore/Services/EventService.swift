@@ -43,7 +43,7 @@ public struct EventService {
 
     public func create(input: EventCreateInput) throws -> EventDetailDTO {
         let calendar = try resolveEventCalendar(id: input.calendarId, writableRequired: true)
-        let range = try DateParsing.parseEventRange(start: input.start, end: input.end)
+        let range = try DateParsing.parseEventRangeAllowingRelative(start: input.start, end: input.end)
 
         let event = EKEvent(eventStore: store)
         event.calendar = calendar
@@ -113,7 +113,7 @@ public struct EventService {
             throw AppError.invalidArgument(message: "start and end cannot be null")
         }
 
-        let range = try DateParsing.parseEventRange(start: nextStart, end: nextEnd)
+        let range = try DateParsing.parseEventRangeAllowingRelative(start: nextStart, end: nextEnd)
         event.startDate = range.startDate
         event.endDate = range.endDate
         event.isAllDay = range.allDay

@@ -56,7 +56,7 @@ public struct ReminderService {
 
         if let dueDate = input.dueDate {
             reminder.dueDateComponents = try DateParsing.reminderDueDateComponents(
-                from: DateParsing.parseReminderDueDate(dueDate)
+                from: DateParsing.parseReminderDueDateAllowingRelative(dueDate)
             )
         }
 
@@ -81,7 +81,7 @@ public struct ReminderService {
                 reminder.dueDateComponents = nil
             } else if let rawValue = dueDate.value {
                 reminder.dueDateComponents = DateParsing.reminderDueDateComponents(
-                    from: try DateParsing.parseReminderDueDate(rawValue)
+                    from: try DateParsing.parseReminderDueDateAllowingRelative(rawValue)
                 )
             }
         }

@@ -21,6 +21,29 @@ final class EnvelopeTests: XCTestCase {
         XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"count":1,"items":[{"id":"1"}],"ok":true}"#)
     }
 
+    func testListEnvelopeOmitsResolvedRangeWhenNil() throws {
+        let data = try JSONCoding.encoder.encode(ListEnvelope(items: [SampleItem(id: "1")], count: 1, hasMore: false))
+        XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"count":1,"hasMore":false,"items":[{"id":"1"}],"ok":true}"#)
+    }
+
+    func testListEnvelopeIncludesResolvedRange() throws {
+        let range = ResolvedRange(start: "2026-06-10T00:00:00+09:00", end: "2026-06-11T00:00:00+09:00")
+        let data = try JSONCoding.encoder.encode(
+            ListEnvelope(items: [SampleItem(id: "1")], count: 1, hasMore: false, resolvedRange: range)
+        )
+        XCTAssertEqual(
+            String(decoding: data, as: UTF8.self),
+            #"{"count":1,"hasMore":false,"items":[{"id":"1"}],"ok":true,"resolvedRange":{"end":"2026-06-11T00:00:00+09:00","start":"2026-06-10T00:00:00+09:00"}}"#
+        )
+    }
+
+    func testResolvedRangeOmitsAbsentSide() throws {
+        // reminder list with only --due-start -> end omitted.
+        let range = ResolvedRange(start: "2026-06-10T00:00:00+09:00", end: nil)
+        let data = try JSONCoding.encoder.encode(range)
+        XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"start":"2026-06-10T00:00:00+09:00"}"#)
+    }
+
     func testDeleteEnvelopeEncoding() throws {
         let data = try JSONCoding.encoder.encode(DeleteEnvelope<NoDeletedItem>(deletedId: "abc"))
         XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"deletedId":"abc","ok":true}"#)

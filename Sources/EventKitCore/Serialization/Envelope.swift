@@ -9,16 +9,31 @@ public struct SuccessEnvelope<T: Encodable>: Encodable {
     }
 }
 
+/// The resolved start/end of a list query when relative date tokens were used.
+/// Either side may be absent (e.g. reminder list with only `--due-start`).
+/// Omitted entirely from the response when no relative token was used.
+public struct ResolvedRange: Encodable, Equatable {
+    public let start: String?
+    public let end: String?
+
+    public init(start: String?, end: String?) {
+        self.start = start
+        self.end = end
+    }
+}
+
 public struct ListEnvelope<T: Encodable>: Encodable {
     public let ok = true
     public let items: [T]
     public let count: Int
     public let hasMore: Bool?
+    public let resolvedRange: ResolvedRange?
 
-    public init(items: [T], count: Int, hasMore: Bool? = nil) {
+    public init(items: [T], count: Int, hasMore: Bool? = nil, resolvedRange: ResolvedRange? = nil) {
         self.items = items
         self.count = count
         self.hasMore = hasMore
+        self.resolvedRange = resolvedRange
     }
 }
 

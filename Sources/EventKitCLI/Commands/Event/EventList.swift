@@ -41,12 +41,12 @@ public struct EventListCommand: AsyncParsableCommand {
             let provider = EventStoreProvider()
             try await AuthorizationService(provider: provider).ensureCalendarAccess()
 
-            let parsedStart = try DateParsing.parseOffsetDateTime(start, fieldName: "start")
-            let parsedEnd = try DateParsing.parseOffsetDateTime(end, fieldName: "end")
+            let parsedStart = try DateParsing.parseDateTimeAllowingRelative(start, fieldName: "start")
+            let parsedEnd = try DateParsing.parseDateTimeAllowingRelative(end, fieldName: "end")
 
             let result = try EventService(provider: provider).list(
-                start: parsedStart,
-                end: parsedEnd,
+                start: parsedStart.date,
+                end: parsedEnd.date,
                 calendarIds: calendarId,
                 query: query,
                 limit: limit,
@@ -54,7 +54,8 @@ public struct EventListCommand: AsyncParsableCommand {
             )
 
             let hasMore = offset + result.items.count < result.count
-            OutputWriter.writeList(result.items, count: result.count, hasMore: hasMore)
+            let resolvedRange = CommandSupport.resolvedRange(start: parsedStart, end: parsedEnd)
+            OutputWriter.writeList(result.items, count: result.count, hasMore: hasMore, resolvedRange: resolvedRange)
         }
     }
 }

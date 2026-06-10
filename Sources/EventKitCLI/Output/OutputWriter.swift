@@ -6,8 +6,13 @@ public enum OutputWriter {
         write(SuccessEnvelope(item: item))
     }
 
-    public static func writeList<T: Encodable>(_ items: [T], count: Int, hasMore: Bool? = nil) {
-        write(ListEnvelope(items: items, count: count, hasMore: hasMore))
+    public static func writeList<T: Encodable>(
+        _ items: [T],
+        count: Int,
+        hasMore: Bool? = nil,
+        resolvedRange: ResolvedRange? = nil
+    ) {
+        write(ListEnvelope(items: items, count: count, hasMore: hasMore, resolvedRange: resolvedRange))
     }
 
     public static func writeDeleted(_ id: String) {

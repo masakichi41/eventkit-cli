@@ -26,17 +26,18 @@ public struct EventFindFreeSlotsCommand: AsyncParsableCommand {
             let provider = EventStoreProvider()
             try await AuthorizationService(provider: provider).ensureCalendarAccess()
 
-            let parsedStart = try DateParsing.parseOffsetDateTime(start, fieldName: "start")
-            let parsedEnd = try DateParsing.parseOffsetDateTime(end, fieldName: "end")
+            let parsedStart = try DateParsing.parseDateTimeAllowingRelative(start, fieldName: "start")
+            let parsedEnd = try DateParsing.parseDateTimeAllowingRelative(end, fieldName: "end")
 
             let items = try FreeSlotService(provider: provider).findFreeSlots(
-                start: parsedStart,
-                end: parsedEnd,
+                start: parsedStart.date,
+                end: parsedEnd.date,
                 calendarIds: calendarId,
                 minDuration: minDuration
             )
 
-            OutputWriter.writeList(items, count: items.count)
+            let resolvedRange = CommandSupport.resolvedRange(start: parsedStart, end: parsedEnd)
+            OutputWriter.writeList(items, count: items.count, resolvedRange: resolvedRange)
         }
     }
 }

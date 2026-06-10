@@ -50,8 +50,8 @@ public struct ReminderListCommand: AsyncParsableCommand {
             let provider = EventStoreProvider()
             try await AuthorizationService(provider: provider).ensureReminderAccess()
 
-            let parsedDueStart = try dueStart.map { try DateParsing.parseOffsetDateTime($0, fieldName: "dueStart") }
-            let parsedDueEnd = try dueEnd.map { try DateParsing.parseOffsetDateTime($0, fieldName: "dueEnd") }
+            let parsedDueStart = try dueStart.map { try DateParsing.parseDateTimeAllowingRelative($0, fieldName: "dueStart") }
+            let parsedDueEnd = try dueEnd.map { try DateParsing.parseDateTimeAllowingRelative($0, fieldName: "dueEnd") }
 
             let result = try await ReminderService(provider: provider).list(
                 listIds: listId,
@@ -59,14 +59,15 @@ public struct ReminderListCommand: AsyncParsableCommand {
                 query: query,
                 priorities: priority,
                 tags: tag,
-                dueStart: parsedDueStart,
-                dueEnd: parsedDueEnd,
+                dueStart: parsedDueStart?.date,
+                dueEnd: parsedDueEnd?.date,
                 limit: limit,
                 offset: offset
             )
 
             let hasMore = offset + result.items.count < result.count
-            OutputWriter.writeList(result.items, count: result.count, hasMore: hasMore)
+            let resolvedRange = CommandSupport.resolvedRange(start: parsedDueStart, end: parsedDueEnd)
+            OutputWriter.writeList(result.items, count: result.count, hasMore: hasMore, resolvedRange: resolvedRange)
         }
     }
 }
