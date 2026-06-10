@@ -4,7 +4,35 @@ import EventKitCore
 public struct ReminderUpdateCommand: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "update",
-        abstract: "Update a reminder"
+        abstract: "Update a reminder",
+        discussion: """
+        Pass the changes as JSON via one of --input-json / --input-file / --input-stdin.
+
+        Update semantics (per field):
+          omitted    Keep the current value.
+          null       Clear the value.
+          array      Replace the whole array (no merge).
+        Completion is changed with `reminder complete` / `reminder uncomplete`, not here.
+
+        Example JSON:
+          {
+            "title": "Buy milk and eggs",
+            "dueDate": null,
+            "notes": "Drugstore is fine too",
+            "priority": "high",
+            "url": null,
+            "listId": "NEW_LIST_ID",
+            "tags": ["shopping"],
+            "location": null
+          }
+
+        Field notes:
+          dueDate    ISO datetime with offset (timed) or "YYYY-MM-DD" (date-only).
+          priority   One of: none | low | medium | high.
+          listId     Set to move the reminder to another list.
+          tags       Replaces all tags; [] or null clears them.
+          location   Geofence; value replaces it, null removes it. proximity is "enter" or "leave".
+        """
     )
 
     @Option(name: .long, help: "Reminder ID")

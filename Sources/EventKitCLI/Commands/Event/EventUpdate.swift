@@ -4,16 +4,49 @@ import EventKitCore
 public struct EventUpdateCommand: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "update",
-        abstract: "Update an event"
+        abstract: "Update an event",
+        discussion: """
+        Pass the changes as JSON via one of --input-json / --input-file / --input-stdin.
+
+        Update semantics (per field):
+          omitted    Keep the current value.
+          null       Clear the value.
+          array      Replace the whole array (no merge).
+
+        Example JSON:
+          {
+            "title": "Weekly Sync (moved)",
+            "start": "2026-05-09T15:00:00+09:00",
+            "end": "2026-05-09T15:30:00+09:00",
+            "location": null,
+            "notes": "Updated agenda",
+            "structuredLocation": {
+              "title": "Shibuya Office",
+              "latitude": 35.6595,
+              "longitude": 139.7005
+            }
+          }
+
+        Field notes:
+          start/end           Both ISO datetime+offset (timed), or both "YYYY-MM-DD" (all-day).
+          calendarId          Set to move the event to another calendar.
+          alarms              Array of {"offsetMinutes": -15}; replaces all alarms, null clears them.
+          structuredLocation  value replaces it, null removes it (radius optional).
+
+        Recurring events: --occurrence-date is required to pick the occurrence. The default
+        span (.thisEvent) edits only that occurrence; pass --span future to also edit later ones.
+          eventkit event update --id EVENT_ID --occurrence-date 2026-05-09T14:00:00+09:00 \\
+            --span future --input-json '{"start": "2026-05-09T15:00:00+09:00", "end": "2026-05-09T15:30:00+09:00"}'
+        """
     )
 
     @Option(name: .long, help: "Event ID")
     public var id: String
 
-    @Option(name: .long, help: "Occurrence date for recurring events")
+    @Option(name: .long, help: "Occurrence date for recurring events (required for recurring; ISO datetime+offset or YYYY-MM-DD)")
     public var occurrenceDate: String?
 
-    @Option(name: .long, help: "Span for recurring events: this, future")
+    @Option(name: .long, help: "Span for recurring events: this (only this occurrence, default) | future (this and later occurrences)")
     public var span: String = "this"
 
     @OptionGroup public var input: JSONInputOptions
