@@ -84,7 +84,7 @@ public struct ReminderService {
     }
 
     public func create(input: ReminderCreateInput) throws -> ReminderDetailDTO {
-        let calendar = try resolveReminderCalendar(id: input.listId, writableRequired: true)
+        let calendar = try resolveReminderCalendarForWrite(id: input.listId, title: input.listTitle)
         let reminder = EKReminder(eventStore: store)
         reminder.calendar = calendar
         reminder.title = input.title
@@ -148,12 +148,27 @@ public struct ReminderService {
             reminder.url = try parseURL(url.value, fieldName: "url")
         }
 
+        if patch.listId?.value != nil && patch.listTitle?.value != nil {
+            throw AppError.invalidArgument(
+                message: "listId and listTitle are mutually exclusive; specify only one"
+            )
+        }
+
         if let listId = patch.listId {
             if listId.isNull {
                 throw AppError.invalidArgument(message: "listId cannot be null")
             }
             if let value = listId.value {
                 reminder.calendar = try resolveReminderCalendar(id: value, writableRequired: true)
+            }
+        }
+
+        if let listTitle = patch.listTitle {
+            if listTitle.isNull {
+                throw AppError.invalidArgument(message: "listTitle cannot be null")
+            }
+            if let value = listTitle.value {
+                reminder.calendar = try resolveWritableReminderCalendar(byTitle: value)
             }
         }
 
@@ -307,6 +322,56 @@ public struct ReminderService {
             try ensureWritable(calendar)
         }
         return calendar
+    }
+
+    private func resolveReminderCalendarForWrite(id: String?, title: String?) throws -> EKCalendar {
+        switch (id, title) {
+        case (nil, nil):
+            throw AppError.invalidArgument(
+                message: "Either listId or listTitle is required",
+                hint: "Pass listId from 'reminder-list list', or listTitle to match a writable list by name."
+            )
+        case (.some, .some):
+            throw AppError.invalidArgument(
+                message: "listId and listTitle are mutually exclusive; specify only one"
+            )
+        case (.some(let id), nil):
+            return try resolveReminderCalendar(id: id, writableRequired: true)
+        case (nil, .some(let title)):
+            return try resolveWritableReminderCalendar(byTitle: title)
+        }
+    }
+
+    private func resolveWritableReminderCalendar(byTitle title: String) throws -> EKCalendar {
+        let writable = store.calendars(for: .reminder).filter {
+            $0.type != .subscription && $0.allowsContentModifications
+        }
+        let match = try TitleMatcher.matchOne(
+            title: title,
+            among: writable.map { TitleMatcher.Candidate(id: $0.calendarIdentifier, title: $0.title) },
+            entityLabel: "Reminder list",
+            idFieldName: "listId"
+        )
+        guard let calendar = store.calendar(withIdentifier: match.id) else {
+            throw AppError.notFound(message: "Reminder list was not found")
+        }
+        return calendar
+    }
+
+    /// Resolves `--list-title` filters to list IDs. Several same-named lists
+    /// all match (read filter semantics); an unknown title is an error with
+    /// candidates attached rather than a silently empty result.
+    public func reminderListIds(matchingTitles titles: [String]) throws -> [String] {
+        guard !titles.isEmpty else { return [] }
+        let all = store.calendars(for: .reminder)
+            .filter { $0.type != .subscription }
+            .map { TitleMatcher.Candidate(id: $0.calendarIdentifier, title: $0.title) }
+        var ids: [String] = []
+        for title in titles {
+            let matches = try TitleMatcher.matchAll(title: title, among: all, entityLabel: "Reminder list")
+            ids.append(contentsOf: matches.map(\.id))
+        }
+        return ids
     }
 
     private func normalizeReminderStatus(_ status: String) throws -> String {

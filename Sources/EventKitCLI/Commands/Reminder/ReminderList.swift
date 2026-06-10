@@ -10,6 +10,9 @@ public struct ReminderListCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Filter by reminder list ID (repeatable)")
     public var listId: [String] = []
 
+    @Option(name: .long, help: "Filter by reminder list title, case-insensitive exact match (repeatable)")
+    public var listTitle: [String] = []
+
     @Option(name: .long, help: "Filter by status: open, completed, all")
     public var status = "open"
 
@@ -53,8 +56,11 @@ public struct ReminderListCommand: AsyncParsableCommand {
             let parsedDueStart = try dueStart.map { try DateParsing.parseDateTimeAllowingRelative($0, fieldName: "dueStart") }
             let parsedDueEnd = try dueEnd.map { try DateParsing.parseDateTimeAllowingRelative($0, fieldName: "dueEnd") }
 
-            let result = try await ReminderService(provider: provider).list(
-                listIds: listId,
+            let service = ReminderService(provider: provider)
+            let titleListIds = try service.reminderListIds(matchingTitles: listTitle)
+
+            let result = try await service.list(
+                listIds: listId + titleListIds,
                 status: status,
                 query: query,
                 priorities: priority,
@@ -64,6 +70,7 @@ public struct ReminderListCommand: AsyncParsableCommand {
                 limit: limit,
                 offset: offset
             )
+
 
             let hasMore = offset + result.items.count < result.count
             let resolvedRange = CommandSupport.resolvedRange(start: parsedDueStart, end: parsedDueEnd)

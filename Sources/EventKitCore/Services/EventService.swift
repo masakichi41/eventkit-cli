@@ -42,7 +42,7 @@ public struct EventService {
     }
 
     public func create(input: EventCreateInput) throws -> EventDetailDTO {
-        let calendar = try resolveEventCalendar(id: input.calendarId, writableRequired: true)
+        let calendar = try resolveEventCalendarForWrite(id: input.calendarId, title: input.calendarTitle)
         let range = try DateParsing.parseEventRangeAllowingRelative(start: input.start, end: input.end)
 
         let event = EKEvent(eventStore: store)
@@ -95,12 +95,27 @@ public struct EventService {
             event.url = try parseURL(url.value, fieldName: "url")
         }
 
+        if patch.calendarId?.value != nil && patch.calendarTitle?.value != nil {
+            throw AppError.invalidArgument(
+                message: "calendarId and calendarTitle are mutually exclusive; specify only one"
+            )
+        }
+
         if let calendarId = patch.calendarId {
             if calendarId.isNull {
                 throw AppError.invalidArgument(message: "calendarId cannot be null")
             }
             if let value = calendarId.value {
                 event.calendar = try resolveEventCalendar(id: value, writableRequired: true)
+            }
+        }
+
+        if let calendarTitle = patch.calendarTitle {
+            if calendarTitle.isNull {
+                throw AppError.invalidArgument(message: "calendarTitle cannot be null")
+            }
+            if let value = calendarTitle.value {
+                event.calendar = try resolveWritableEventCalendar(byTitle: value)
             }
         }
 
@@ -222,6 +237,53 @@ public struct EventService {
             try ensureWritable(calendar)
         }
         return calendar
+    }
+
+    private func resolveEventCalendarForWrite(id: String?, title: String?) throws -> EKCalendar {
+        switch (id, title) {
+        case (nil, nil):
+            throw AppError.invalidArgument(
+                message: "Either calendarId or calendarTitle is required",
+                hint: "Pass calendarId from 'calendar list', or calendarTitle to match a writable calendar by name."
+            )
+        case (.some, .some):
+            throw AppError.invalidArgument(
+                message: "calendarId and calendarTitle are mutually exclusive; specify only one"
+            )
+        case (.some(let id), nil):
+            return try resolveEventCalendar(id: id, writableRequired: true)
+        case (nil, .some(let title)):
+            return try resolveWritableEventCalendar(byTitle: title)
+        }
+    }
+
+    private func resolveWritableEventCalendar(byTitle title: String) throws -> EKCalendar {
+        let writable = store.calendars(for: .event).filter(\.allowsContentModifications)
+        let match = try TitleMatcher.matchOne(
+            title: title,
+            among: writable.map { TitleMatcher.Candidate(id: $0.calendarIdentifier, title: $0.title) },
+            entityLabel: "Calendar",
+            idFieldName: "calendarId"
+        )
+        guard let calendar = store.calendar(withIdentifier: match.id) else {
+            throw AppError.notFound(message: "Calendar was not found")
+        }
+        return calendar
+    }
+
+    /// Resolves `--calendar-title` filters to calendar IDs. Several same-named
+    /// calendars all match (read filter semantics); an unknown title is an
+    /// error with candidates attached rather than a silently empty result.
+    public func eventCalendarIds(matchingTitles titles: [String]) throws -> [String] {
+        guard !titles.isEmpty else { return [] }
+        let all = store.calendars(for: .event)
+            .map { TitleMatcher.Candidate(id: $0.calendarIdentifier, title: $0.title) }
+        var ids: [String] = []
+        for title in titles {
+            let matches = try TitleMatcher.matchAll(title: title, among: all, entityLabel: "Calendar")
+            ids.append(contentsOf: matches.map(\.id))
+        }
+        return ids
     }
 
     private func matches(event: EKEvent, query: String?) -> Bool {

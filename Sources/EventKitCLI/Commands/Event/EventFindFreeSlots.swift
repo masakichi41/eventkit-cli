@@ -16,6 +16,9 @@ public struct EventFindFreeSlotsCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Filter by calendar ID (repeatable)")
     public var calendarId: [String] = []
 
+    @Option(name: .long, help: "Filter by calendar title, case-insensitive exact match (repeatable)")
+    public var calendarTitle: [String] = []
+
     @Option(name: .long, help: "Minimum slot duration in minutes")
     public var minDuration: Int = 30
 
@@ -29,10 +32,13 @@ public struct EventFindFreeSlotsCommand: AsyncParsableCommand {
             let parsedStart = try DateParsing.parseDateTimeAllowingRelative(start, fieldName: "start")
             let parsedEnd = try DateParsing.parseDateTimeAllowingRelative(end, fieldName: "end")
 
+            let titleCalendarIds = try EventService(provider: provider)
+                .eventCalendarIds(matchingTitles: calendarTitle)
+
             let items = try FreeSlotService(provider: provider).findFreeSlots(
                 start: parsedStart.date,
                 end: parsedEnd.date,
-                calendarIds: calendarId,
+                calendarIds: calendarId + titleCalendarIds,
                 minDuration: minDuration
             )
 

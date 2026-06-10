@@ -2,7 +2,8 @@ import Foundation
 
 public struct ReminderCreateInput: Decodable {
     public let title: String
-    public let listId: String
+    public let listId: String?
+    public let listTitle: String?
     public let dueDate: String?
     public let notes: String?
     public let priority: String?
@@ -48,6 +49,7 @@ public struct ReminderUpdatePatch: Decodable {
     public let priority: Patchable<String>?
     public let url: Patchable<String>?
     public let listId: Patchable<String>?
+    public let listTitle: Patchable<String>?
     public let tags: Patchable<[String]>?
     public let location: Patchable<StructuredLocationInput>?
 
@@ -58,6 +60,7 @@ public struct ReminderUpdatePatch: Decodable {
         case priority
         case url
         case listId
+        case listTitle
         case tags
         case location
     }
@@ -70,6 +73,7 @@ public struct ReminderUpdatePatch: Decodable {
         self.priority = try container.decodePatchableIfPresent(String.self, forKey: .priority)
         self.url = try container.decodePatchableIfPresent(String.self, forKey: .url)
         self.listId = try container.decodePatchableIfPresent(String.self, forKey: .listId)
+        self.listTitle = try container.decodePatchableIfPresent(String.self, forKey: .listTitle)
         self.tags = try container.decodePatchableIfPresent([String].self, forKey: .tags)
         self.location = try container.decodePatchableIfPresent(StructuredLocationInput.self, forKey: .location)
     }

@@ -2,7 +2,8 @@ import Foundation
 
 public struct EventCreateInput: Decodable {
     public let title: String
-    public let calendarId: String
+    public let calendarId: String?
+    public let calendarTitle: String?
     public let start: String
     public let end: String
     public let location: String?
@@ -21,6 +22,7 @@ public struct EventUpdatePatch: Decodable {
     public let notes: Patchable<String>?
     public let url: Patchable<String>?
     public let calendarId: Patchable<String>?
+    public let calendarTitle: Patchable<String>?
     public let alarms: Patchable<[AlarmInput]>?
 
     private enum CodingKeys: String, CodingKey {
@@ -32,6 +34,7 @@ public struct EventUpdatePatch: Decodable {
         case notes
         case url
         case calendarId
+        case calendarTitle
         case alarms
     }
 
@@ -45,6 +48,7 @@ public struct EventUpdatePatch: Decodable {
         self.notes = try container.decodePatchableIfPresent(String.self, forKey: .notes)
         self.url = try container.decodePatchableIfPresent(String.self, forKey: .url)
         self.calendarId = try container.decodePatchableIfPresent(String.self, forKey: .calendarId)
+        self.calendarTitle = try container.decodePatchableIfPresent(String.self, forKey: .calendarTitle)
         self.alarms = try container.decodePatchableIfPresent([AlarmInput].self, forKey: .alarms)
     }
 }

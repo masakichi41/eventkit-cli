@@ -16,6 +16,9 @@ public struct EventListCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Filter by calendar ID (repeatable)")
     public var calendarId: [String] = []
 
+    @Option(name: .long, help: "Filter by calendar title, case-insensitive exact match (repeatable)")
+    public var calendarTitle: [String] = []
+
     @Option(name: .long, help: "Search in title, notes, and location")
     public var query: String?
 
@@ -44,10 +47,13 @@ public struct EventListCommand: AsyncParsableCommand {
             let parsedStart = try DateParsing.parseDateTimeAllowingRelative(start, fieldName: "start")
             let parsedEnd = try DateParsing.parseDateTimeAllowingRelative(end, fieldName: "end")
 
-            let result = try EventService(provider: provider).list(
+            let service = EventService(provider: provider)
+            let titleCalendarIds = try service.eventCalendarIds(matchingTitles: calendarTitle)
+
+            let result = try service.list(
                 start: parsedStart.date,
                 end: parsedEnd.date,
-                calendarIds: calendarId,
+                calendarIds: calendarId + titleCalendarIds,
                 query: query,
                 limit: limit,
                 offset: offset
