@@ -29,7 +29,10 @@ public struct EventUpdateCommand: AsyncParsableCommand {
 
         Field notes:
           start/end           Both ISO datetime+offset (timed), or both "YYYY-MM-DD" (all-day).
+                              Relative tokens accepted: today | tomorrow | yesterday | +Nd | +Nh.
           calendarId          Set to move the event to another calendar.
+          calendarTitle       Same, but by writable calendar name (case-insensitive exact match).
+                              Mutually exclusive with calendarId.
           alarms              Array of {"offsetMinutes": -15}; replaces all alarms, null clears them.
           structuredLocation  value replaces it, null removes it (radius optional).
 

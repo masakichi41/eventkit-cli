@@ -8,12 +8,14 @@ public struct EventCreateCommand: AsyncParsableCommand {
         discussion: """
         Pass the event body as JSON via one of --input-json / --input-file / --input-stdin.
 
-        Required fields: title, calendarId, start, end. Run `eventkit calendar list` for calendarId.
+        Required fields: title, start, end, plus exactly one of calendarId / calendarTitle.
+        calendarTitle matches a writable calendar by name (case-insensitive exact match);
+        unknown or ambiguous titles fail with candidate ids in error.details.
 
         Timed event JSON:
           {
             "title": "Weekly Sync",
-            "calendarId": "CALENDAR_ID",
+            "calendarTitle": "Work",
             "start": "2026-05-09T14:00:00+09:00",
             "end": "2026-05-09T14:30:00+09:00",
             "location": "Meeting Room A",
@@ -34,6 +36,8 @@ public struct EventCreateCommand: AsyncParsableCommand {
         Field notes:
           start/end           Both ISO datetime+offset (timed), or both "YYYY-MM-DD" (all-day).
                               Mixed formats are rejected. All-day end is inclusive (single day: same date).
+                              Relative tokens accepted: today | tomorrow | yesterday | +Nd | +Nh
+                              (today/+Nd resolve date-only -> all-day; +Nh resolves to a timed instant).
           alarms              Relative offsets in minutes, e.g. -15 = 15 min before start.
           location            Free-text place name.
           structuredLocation  Map-pin location (title + lat/lng, radius optional). Can be used with location.

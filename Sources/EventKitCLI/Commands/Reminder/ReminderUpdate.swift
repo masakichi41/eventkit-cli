@@ -27,9 +27,12 @@ public struct ReminderUpdateCommand: AsyncParsableCommand {
           }
 
         Field notes:
-          dueDate    ISO datetime with offset (timed) or "YYYY-MM-DD" (date-only).
+          dueDate    ISO datetime with offset (timed), "YYYY-MM-DD" (date-only), or a
+                     relative token: today | tomorrow | yesterday | +Nd.
           priority   One of: none | low | medium | high.
           listId     Set to move the reminder to another list.
+          listTitle  Same, but by writable list name (case-insensitive exact match).
+                     Mutually exclusive with listId.
           tags       Replaces all tags; [] or null clears them.
           location   Geofence; value replaces it, null removes it. proximity is "enter" or "leave".
         """
