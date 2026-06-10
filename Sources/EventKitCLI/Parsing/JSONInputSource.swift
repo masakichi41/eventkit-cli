@@ -48,7 +48,9 @@ public struct JSONInputOptions: ParsableArguments {
         do {
             return try JSONCoding.decoder.decode(type, from: data)
         } catch {
-            throw AppError.jsonInputInvalid(message: "JSON decode error: \(error.localizedDescription)")
+            // Decompose DecodingError into a field-specific, self-recovering
+            // AppError. Centralized in DecodingErrorMapper.
+            throw DecodingErrorMapper.appError(from: error)
         }
     }
 }

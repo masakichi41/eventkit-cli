@@ -21,7 +21,12 @@ public enum OutputWriter {
     public static func writeError(_ error: AppError) {
         write(
             ErrorEnvelope(
-                error: .init(code: error.code, message: error.message, details: error.details)
+                error: .init(
+                    code: error.code,
+                    message: error.message,
+                    hint: error.hint,
+                    details: error.details
+                )
             )
         )
     }

@@ -46,4 +46,38 @@ final class EnvelopeTests: XCTestCase {
         let data = try JSONCoding.encoder.encode(envelope)
         XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"error":{"code":"NOT_FOUND","message":"missing"},"ok":false}"#)
     }
+
+    func testErrorEnvelopeOmitsHintWhenNil() throws {
+        let envelope = ErrorEnvelope(error: .init(code: "INVALID_ARGUMENT", message: "bad"))
+        let data = try JSONCoding.encoder.encode(envelope)
+        XCTAssertEqual(
+            String(decoding: data, as: UTF8.self),
+            #"{"error":{"code":"INVALID_ARGUMENT","message":"bad"},"ok":false}"#
+        )
+    }
+
+    func testErrorEnvelopeIncludesHintWhenPresent() throws {
+        let envelope = ErrorEnvelope(error: .init(code: "NOT_FOUND", message: "missing", hint: "retry list"))
+        let data = try JSONCoding.encoder.encode(envelope)
+        XCTAssertEqual(
+            String(decoding: data, as: UTF8.self),
+            #"{"error":{"code":"NOT_FOUND","hint":"retry list","message":"missing"},"ok":false}"#
+        )
+    }
+
+    func testErrorEnvelopeIncludesHintAndDetails() throws {
+        let envelope = ErrorEnvelope(
+            error: .init(
+                code: "JSON_INPUT_INVALID",
+                message: "Missing required field: title",
+                hint: "Fix the field 'title' in the input JSON.",
+                details: ["field": "title"]
+            )
+        )
+        let data = try JSONCoding.encoder.encode(envelope)
+        XCTAssertEqual(
+            String(decoding: data, as: UTF8.self),
+            #"{"error":{"code":"JSON_INPUT_INVALID","details":{"field":"title"},"hint":"Fix the field 'title' in the input JSON.","message":"Missing required field: title"},"ok":false}"#
+        )
+    }
 }

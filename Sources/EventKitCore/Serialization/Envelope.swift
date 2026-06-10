@@ -66,11 +66,13 @@ public struct ErrorEnvelope: Encodable {
     public struct ErrorDetail: Encodable, Equatable {
         public let code: String
         public let message: String
+        public let hint: String?
         public let details: [String: String]?
 
-        public init(code: String, message: String, details: [String: String]? = nil) {
+        public init(code: String, message: String, hint: String? = nil, details: [String: String]? = nil) {
             self.code = code
             self.message = message
+            self.hint = hint
             self.details = details
         }
     }
