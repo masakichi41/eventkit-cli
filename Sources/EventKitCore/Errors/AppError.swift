@@ -1,17 +1,17 @@
 import Foundation
 
 public enum AppError: Error, Equatable {
-    case invalidArgument(message: String, details: [String: String]? = nil, hint: String? = nil)
-    case jsonInputInvalid(message: String, details: [String: String]? = nil, hint: String? = nil)
-    case permissionDenied(message: String, details: [String: String]? = nil, hint: String? = nil)
-    case notFound(message: String, details: [String: String]? = nil, hint: String? = nil)
-    case alreadyExists(message: String, details: [String: String]? = nil, hint: String? = nil)
-    case sourceNotWritable(message: String, details: [String: String]? = nil, hint: String? = nil)
-    case dateRangeInvalid(message: String, details: [String: String]? = nil, hint: String? = nil)
-    case saveFailed(message: String, details: [String: String]? = nil, hint: String? = nil)
-    case ioFailed(message: String, details: [String: String]? = nil, hint: String? = nil)
-    case unsupportedFeature(message: String, details: [String: String]? = nil, hint: String? = nil)
-    case internalError(message: String, details: [String: String]? = nil, hint: String? = nil)
+    case invalidArgument(message: String, details: ErrorDetails? = nil, hint: String? = nil)
+    case jsonInputInvalid(message: String, details: ErrorDetails? = nil, hint: String? = nil)
+    case permissionDenied(message: String, details: ErrorDetails? = nil, hint: String? = nil)
+    case notFound(message: String, details: ErrorDetails? = nil, hint: String? = nil)
+    case alreadyExists(message: String, details: ErrorDetails? = nil, hint: String? = nil)
+    case sourceNotWritable(message: String, details: ErrorDetails? = nil, hint: String? = nil)
+    case dateRangeInvalid(message: String, details: ErrorDetails? = nil, hint: String? = nil)
+    case saveFailed(message: String, details: ErrorDetails? = nil, hint: String? = nil)
+    case ioFailed(message: String, details: ErrorDetails? = nil, hint: String? = nil)
+    case unsupportedFeature(message: String, details: ErrorDetails? = nil, hint: String? = nil)
+    case internalError(message: String, details: ErrorDetails? = nil, hint: String? = nil)
 
     public var code: String {
         switch self {
@@ -65,7 +65,7 @@ public enum AppError: Error, Equatable {
         }
     }
 
-    public var details: [String: String]? {
+    public var details: ErrorDetails? {
         switch self {
         case .invalidArgument(_, let details, _),
              .jsonInputInvalid(_, let details, _),

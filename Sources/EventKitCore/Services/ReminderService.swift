@@ -133,8 +133,7 @@ public struct ReminderService {
     public func complete(id: String) throws -> ReminderDetailDTO {
         let reminder = try resolveReminder(id: id)
         try ensureWritable(reminder.calendar)
-        reminder.isCompleted = true
-        reminder.completionDate = Date()
+        markCompleted(reminder, completed: true)
         try save(reminder)
         return ReminderDetailDTO(reminder: reminder)
     }
@@ -142,10 +141,70 @@ public struct ReminderService {
     public func uncomplete(id: String) throws -> ReminderDetailDTO {
         let reminder = try resolveReminder(id: id)
         try ensureWritable(reminder.calendar)
-        reminder.isCompleted = false
-        reminder.completionDate = nil
+        markCompleted(reminder, completed: false)
         try save(reminder)
         return ReminderDetailDTO(reminder: reminder)
+    }
+
+    /// Marks every reminder identified by `ids` as completed.
+    ///
+    /// Atomic resolution: all IDs are resolved first. If any ID cannot be found,
+    /// `NOT_FOUND` is thrown with the missing IDs and nothing is modified or saved.
+    /// Returns the resulting DTOs in the order of the deduplicated input.
+    public func complete(ids: [String]) throws -> [ReminderDetailDTO] {
+        try setCompleted(ids: ids, completed: true)
+    }
+
+    /// Marks every reminder identified by `ids` as not completed.
+    ///
+    /// Atomic resolution: all IDs are resolved first. If any ID cannot be found,
+    /// `NOT_FOUND` is thrown with the missing IDs and nothing is modified or saved.
+    /// Returns the resulting DTOs in the order of the deduplicated input.
+    public func uncomplete(ids: [String]) throws -> [ReminderDetailDTO] {
+        try setCompleted(ids: ids, completed: false)
+    }
+
+    private func setCompleted(ids: [String], completed: Bool) throws -> [ReminderDetailDTO] {
+        let uniqueIds = ids.deduplicatedPreservingOrder()
+        guard !uniqueIds.isEmpty else {
+            throw AppError.invalidArgument(message: "At least one --id is required")
+        }
+
+        // Resolve every reminder up front so that a single missing ID aborts the
+        // whole batch before any mutation or save happens.
+        var resolved: [EKReminder] = []
+        var missingIds: [String] = []
+        for id in uniqueIds {
+            if let reminder = store.calendarItem(withIdentifier: id) as? EKReminder {
+                resolved.append(reminder)
+            } else {
+                missingIds.append(id)
+            }
+        }
+
+        guard missingIds.isEmpty else {
+            throw AppError.notFound(
+                message: "One or more reminders were not found",
+                details: ErrorDetails(["missingIds": .stringArray(missingIds)])
+            )
+        }
+
+        // Validate writability for all targets before changing anything.
+        for reminder in resolved {
+            try ensureWritable(reminder.calendar)
+        }
+
+        for reminder in resolved {
+            markCompleted(reminder, completed: completed)
+            try save(reminder)
+        }
+
+        return resolved.map(ReminderDetailDTO.init)
+    }
+
+    private func markCompleted(_ reminder: EKReminder, completed: Bool) {
+        reminder.isCompleted = completed
+        reminder.completionDate = completed ? Date() : nil
     }
 
     public func delete(id: String) throws -> (id: String, item: ReminderDetailDTO?) {

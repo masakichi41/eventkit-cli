@@ -67,9 +67,9 @@ public struct ErrorEnvelope: Encodable {
         public let code: String
         public let message: String
         public let hint: String?
-        public let details: [String: String]?
+        public let details: ErrorDetails?
 
-        public init(code: String, message: String, hint: String? = nil, details: [String: String]? = nil) {
+        public init(code: String, message: String, hint: String? = nil, details: ErrorDetails? = nil) {
             self.code = code
             self.message = message
             self.hint = hint

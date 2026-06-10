@@ -80,4 +80,42 @@ final class EnvelopeTests: XCTestCase {
             #"{"error":{"code":"JSON_INPUT_INVALID","details":{"field":"title"},"hint":"Fix the field 'title' in the input JSON.","message":"Missing required field: title"},"ok":false}"#
         )
     }
+
+    func testErrorEnvelopeEncodesStringDetailsLikeBefore() throws {
+        let envelope = ErrorEnvelope(
+            error: .init(code: "JSON_INPUT_INVALID", message: "bad", details: ["path": "/tmp/x.json"])
+        )
+        let data = try JSONCoding.encoder.encode(envelope)
+        XCTAssertEqual(
+            String(decoding: data, as: UTF8.self),
+            #"{"error":{"code":"JSON_INPUT_INVALID","details":{"path":"/tmp/x.json"},"message":"bad"},"ok":false}"#
+        )
+    }
+
+    func testErrorEnvelopeEncodesMissingIdsAsArray() throws {
+        let envelope = ErrorEnvelope(
+            error: .init(
+                code: "NOT_FOUND",
+                message: "One or more reminders were not found",
+                details: ErrorDetails(["missingIds": .stringArray(["A", "B"])])
+            )
+        )
+        let data = try JSONCoding.encoder.encode(envelope)
+        XCTAssertEqual(
+            String(decoding: data, as: UTF8.self),
+            #"{"error":{"code":"NOT_FOUND","details":{"missingIds":["A","B"]},"message":"One or more reminders were not found"},"ok":false}"#
+        )
+    }
+
+    func testMultiItemSuccessUsesItemsCountShape() throws {
+        // The batch complete/uncomplete response reuses ListEnvelope with no
+        // hasMore, yielding {"count":N,"items":[...],"ok":true}.
+        let data = try JSONCoding.encoder.encode(
+            ListEnvelope(items: [SampleItem(id: "1"), SampleItem(id: "2")], count: 2, hasMore: nil)
+        )
+        XCTAssertEqual(
+            String(decoding: data, as: UTF8.self),
+            #"{"count":2,"items":[{"id":"1"},{"id":"2"}],"ok":true}"#
+        )
+    }
 }
