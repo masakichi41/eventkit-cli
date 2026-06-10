@@ -84,6 +84,76 @@ public struct ReminderService {
     }
 
     public func create(input: ReminderCreateInput) throws -> ReminderDetailDTO {
+        let reminder = try prepareReminder(from: input)
+        try save(reminder)
+        return ReminderDetailDTO(reminder: reminder)
+    }
+
+    /// Maximum number of items accepted in a single batch `create` request.
+    public static let maxBatchCreateItems = 50
+
+    /// Creates multiple reminders in one call.
+    ///
+    /// Validation-first / atomic-on-validation: every item is fully validated
+    /// (required fields, listId resolution, dueDate/url/priority/location parsing)
+    /// before anything is saved. If any item fails validation, nothing is created
+    /// and the thrown `INVALID_ARGUMENT` carries the offending `itemIndex` and a
+    /// `items[N]: <reason>` message.
+    ///
+    /// The save phase has no transaction in EventKit, so it is best-effort: each
+    /// prepared reminder is saved in order, and if a save fails partway the thrown
+    /// `SAVE_FAILED` reports the IDs already created in `createdIds`.
+    /// Returns the created DTOs in input order.
+    public func create(inputs: [ReminderCreateInput]) throws -> [ReminderDetailDTO] {
+        guard !inputs.isEmpty else {
+            throw AppError.invalidArgument(
+                message: "items must contain at least 1 reminder"
+            )
+        }
+        guard inputs.count <= Self.maxBatchCreateItems else {
+            throw AppError.invalidArgument(
+                message: "items must contain at most \(Self.maxBatchCreateItems) reminders (got \(inputs.count))"
+            )
+        }
+
+        // Validation pass: prepare every reminder up front. A single failure
+        // aborts the whole batch before any reminder is saved, tagging the error
+        // with the 0-based index of the offending item.
+        var prepared: [EKReminder] = []
+        prepared.reserveCapacity(inputs.count)
+        for (index, input) in inputs.enumerated() {
+            do {
+                prepared.append(try prepareReminder(from: input))
+            } catch let error as AppError {
+                throw indexedItemError(error, itemIndex: index)
+            }
+        }
+
+        // Save pass: best-effort. EventKit offers no batch transaction, so a
+        // failure midway leaves earlier reminders persisted; report their IDs.
+        var createdIds: [String] = []
+        var created: [ReminderDetailDTO] = []
+        created.reserveCapacity(prepared.count)
+        for reminder in prepared {
+            do {
+                try store.save(reminder, commit: true)
+            } catch {
+                throw AppError.saveFailed(
+                    message: "Failed to save reminder (created \(createdIds.count) of \(prepared.count) before failure)",
+                    details: ErrorDetails(["createdIds": .stringArray(createdIds)])
+                )
+            }
+            createdIds.append(reminder.calendarItemIdentifier)
+            created.append(ReminderDetailDTO(reminder: reminder))
+        }
+
+        return created
+    }
+
+    /// Builds and fully validates an in-memory `EKReminder` from input without
+    /// saving it. Shared by single and batch create so the two paths validate
+    /// identically.
+    private func prepareReminder(from input: ReminderCreateInput) throws -> EKReminder {
         let calendar = try resolveReminderCalendarForWrite(id: input.listId, title: input.listTitle)
         let reminder = EKReminder(eventStore: store)
         reminder.calendar = calendar
@@ -102,8 +172,22 @@ public struct ReminderService {
             reminder.addAlarm(try makeLocationAlarm(from: location))
         }
 
-        try save(reminder)
-        return ReminderDetailDTO(reminder: reminder)
+        return reminder
+    }
+
+    /// Re-wraps a per-item validation failure so the caller learns which item in
+    /// the batch was rejected: prefixes the message with `items[N]:` and attaches
+    /// `itemIndex` to the error details (preserving any existing details such as
+    /// `field`).
+    private func indexedItemError(_ error: AppError, itemIndex: Int) -> AppError {
+        var values = error.details?.values ?? [:]
+        values["itemIndex"] = .string(String(itemIndex))
+        let details = ErrorDetails(values)
+        let message = "items[\(itemIndex)]: \(error.message)"
+        // Surface batch item failures as INVALID_ARGUMENT regardless of the
+        // underlying validation error code, since from the caller's perspective
+        // the batch input as a whole is invalid.
+        return .invalidArgument(message: message, details: details, hint: error.hint)
     }
 
     public func update(id: String, patch: ReminderUpdatePatch) throws -> ReminderDetailDTO {

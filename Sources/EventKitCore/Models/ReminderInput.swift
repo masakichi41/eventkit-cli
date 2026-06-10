@@ -12,6 +12,42 @@ public struct ReminderCreateInput: Decodable {
     public let location: StructuredLocationInput?
 }
 
+/// The decoded form of a `reminder create` request body, which may be either a
+/// single reminder object or a batch wrapper `{"items": [ ... ]}`.
+///
+/// Branching is driven solely by the presence of a top-level `items` key:
+/// - `{"title": ..., "listId": ...}`        -> `.single`
+/// - `{"items": [{...}, {...}]}`            -> `.batch`
+///
+/// Decode errors keep their positional coding path, so a bad field in an item
+/// surfaces (via `DecodingErrorMapper`) as `items[N].<field>`, while the single
+/// form decodes from the document root and reports bare `<field>` names exactly
+/// as before this batch support was added.
+public enum ReminderCreateRequest: Decodable {
+    case single(ReminderCreateInput)
+    case batch([ReminderCreateInput])
+
+    private enum CodingKeys: String, CodingKey {
+        case items
+    }
+
+    public init(from decoder: Decoder) throws {
+        // Peek for an `items` key. If the body is not a JSON object at all, this
+        // throws a typeMismatch with an empty coding path, which the mapper turns
+        // into a clear "expected object"-style error.
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if container.contains(.items) {
+            // Decoding for the `items` key keeps `items[N].<field>` in the path.
+            self = .batch(try container.decode([ReminderCreateInput].self, forKey: .items))
+        } else {
+            // No `items` key: decode the single object from the document root so
+            // the coding path stays empty and errors read as bare field names,
+            // preserving the pre-batch contract.
+            self = .single(try ReminderCreateInput(from: decoder))
+        }
+    }
+}
+
 public enum Patchable<T: Decodable>: Decodable {
     case set(T)
     case setNull

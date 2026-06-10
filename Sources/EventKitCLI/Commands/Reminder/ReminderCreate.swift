@@ -4,7 +4,7 @@ import EventKitCore
 public struct ReminderCreateCommand: AsyncParsableCommand {
     public static let configuration = CommandConfiguration(
         commandName: "create",
-        abstract: "Create a reminder",
+        abstract: "Create one or more reminders",
         discussion: """
         Pass the reminder body as JSON via one of --input-json / --input-file / --input-stdin.
 
@@ -12,6 +12,15 @@ public struct ReminderCreateCommand: AsyncParsableCommand {
 
         Minimal JSON:
           {"title": "Buy milk", "listId": "LIST_ID"}
+
+        Batch JSON (1-50 items, created atomically after all are validated):
+          {"items": [
+            {"title": "Eggs", "listId": "LIST_ID"},
+            {"title": "Milk", "listId": "LIST_ID"}
+          ]}
+        A single object returns {"ok":true,"item":{...}}; an items array returns
+        {"ok":true,"items":[...],"count":N}. If any item is invalid, nothing is
+        created and the error names the offending items[N].
 
         Full JSON with optional fields:
           {
@@ -47,9 +56,18 @@ public struct ReminderCreateCommand: AsyncParsableCommand {
         await CommandSupport.run {
             let provider = EventStoreProvider()
             try await AuthorizationService(provider: provider).ensureReminderAccess()
-            let decoded = try input.decode(ReminderCreateInput.self)
-            let item = try ReminderService(provider: provider).create(input: decoded)
-            OutputWriter.writeSuccess(item)
+            let service = ReminderService(provider: provider)
+
+            // Branch on the request shape: a top-level `items` array triggers the
+            // batch path and the `{"ok":true,"items":[...],"count":N}` response;
+            // a single object keeps the legacy `{"ok":true,"item":{...}}` shape.
+            switch try input.decode(ReminderCreateRequest.self) {
+            case .single(let item):
+                OutputWriter.writeSuccess(try service.create(input: item))
+            case .batch(let inputs):
+                let items = try service.create(inputs: inputs)
+                OutputWriter.writeList(items, count: items.count)
+            }
         }
     }
 }
