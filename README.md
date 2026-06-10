@@ -3,9 +3,10 @@
 macOS の EventKit を使って Apple Reminders と Apple Calendar を JSON-only で操作する CLI。
 AI エージェント（OpenClaw 等）から `exec` で呼び出されることを主用途として設計されている。
 
-- 出力は常に JSON envelope（`{"ok": true, ...}` / `{"ok": false, "error": ...}`）
-- 変更系は ID 指定前提（曖昧一致での mutation はしない）
+- 出力は常に JSON envelope（`{"ok": true, ...}` / `{"ok": false, "error": ...}`）。エラーには復旧手順の `hint` が付く
+- 変更系は ID 指定前提（曖昧一致での mutation はしない）。リスト / カレンダーは名前（`listTitle` / `calendarTitle`）でも指定可
 - `create` / `update` の入力は `--input-json` / `--input-file` / `--input-stdin` の 3 系統
+- 日時は ISO 8601 のほか相対トークン（`today` / `+3d` 等）も受け付ける
 
 ## 動作要件
 
@@ -92,7 +93,8 @@ Skill の `description` が依頼内容を検出し、本文に書かれたフ�
 | ユーザー発話 | Skill が起動する流れ |
 |---|---|
 | 「明日 14 時から 15 時に田中さんと打ち合わせ入れて」 | `calendar list` → 個人カレンダー判定 → `event create` |
-| 「牛乳と卵を買い物リストに追加」 | `reminder-list list` → 「買い物」リスト一致 → `reminder create` |
+| 「牛乳と卵を買い物リストに追加」 | `reminder create` に `listTitle: "買い物"` でまとめて作成（`items`） |
+| 「今日の予定教えて」 | `agenda`（イベント + 期限到来 / 期限切れリマインダーを一括取得） |
 | 「今週の予定教えて」 | 月〜日の範囲を計算 → `event list --start ... --end ...` |
 | 「14-17 時で 30 分空いてるところ教えて」 | `event find-free-slots --min-duration 30` |
 | 「会議の 15 分前にアラーム付けて」 | `event create` に `alarms: [{"offsetMinutes": -15}]` |
@@ -107,17 +109,29 @@ Skill の `description` が依頼内容を検出し、本文に書かれたフ�
 # リスト一覧（書き込み可能なものだけ）
 eventkit reminder-list list --writable-only
 
-# リマインダー作成
+# リマインダー作成（リスト名指定・相対期限。ID discovery 不要）
 eventkit reminder create --input-json '{
   "title": "牛乳を買う",
-  "listId": "LIST_ID",
+  "listTitle": "買い物",
+  "dueDate": "tomorrow",
   "priority": "medium"
 }'
 
-# 期間指定でイベント一覧を取得
+# リマインダーをまとめて作成（バッチ）
+eventkit reminder create --input-json '{
+  "items": [
+    {"title": "卵", "listTitle": "買い物"},
+    {"title": "牛乳", "listTitle": "買い物"}
+  ]
+}'
+
+# 今日の予定（イベント + 期限到来 / 期限切れリマインダー）を一括取得
+eventkit agenda
+
+# 期間指定でイベント一覧を取得（相対トークンも可）
 eventkit event list \
-  --start 2026-04-08T00:00:00+09:00 \
-  --end   2026-04-09T00:00:00+09:00 \
+  --start today \
+  --end   +1d \
   --limit 10
 
 # 15 分前アラーム付きでイベント作成
@@ -136,10 +150,11 @@ eventkit event create --input-json '{
 
 | グループ | コマンド | 説明 |
 |---|---|---|
-| `reminder` | `list` / `get` / `create` / `update` / `complete` / `uncomplete` / `delete` | リマインダー CRUD |
+| `reminder` | `list` / `get` / `create` / `update` / `complete` / `uncomplete` / `delete` | リマインダー CRUD（`create` はバッチ・重複ガード対応、`complete` / `uncomplete` は複数 ID 対応） |
 | `reminder-list` | `list` / `get` / `create` / `delete` | リマインダーリスト管理 |
 | `calendar` | `list` / `get` | カレンダー参照 |
-| `event` | `list` / `get` / `create` / `update` / `delete` / `find-free-slots` | イベント CRUD と空き時間検索 |
+| `event` | `list` / `get` / `create` / `update` / `delete` / `find-free-slots` | イベント CRUD と空き時間検索（`create` は重複ガード対応） |
+| `agenda` | (トップレベル) | 対象日のイベント + due / overdue リマインダーをまとめて取得 |
 | `install-skill` | `openclaw` | バンドル済み OpenClaw Skill の設置 |
 
 ### サポートする拡張機能
@@ -150,6 +165,16 @@ eventkit event create --input-json '{
 - リマインダーの **タグ**（`notes` 内の `#xxx` 形式の疑似タグ、`reminder list --tag` フィルタ対応）
 - リマインダーの **位置ベース通知 (geofence)**（座標 + 半径 + enter/leave）
 - イベント・リマインダーの繰り返しルール、アラーム、structuredLocation の **読み取り**
+
+### AI エージェント向けの使いやすさ
+
+- **`agenda` コマンド**: 対象日のイベント + 期限到来 / 期限切れリマインダーを 1 回の呼び出しで取得
+- **相対日付トークン**: `today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd` / `+Nh` / `-Nh` を日時引数や `dueDate` / `start` / `end` に使用可。`list` 応答には解決後の `resolvedRange` が付く
+- **名前による対象指定**: `create` / `update` の `listTitle` / `calendarTitle`、`list` フィルタの `--list-title` / `--calendar-title`（ID discovery 往復を省略）
+- **バッチ作成**: `reminder create` の `items`（1〜50 件、検証先行・1 件でも不正なら何も作成しない）
+- **複数 ID 完了**: `reminder complete` / `uncomplete` の複数 `--id`
+- **重複ガード**: `reminder create` / `event create` の `--if-duplicate <warn|skip>`
+- **自己回復しやすいエラー**: エラー応答に復旧手順の `hint`、名前解決失敗時の候補 ID などを付与
 
 ### 非対応（仕様上の決定事項）
 

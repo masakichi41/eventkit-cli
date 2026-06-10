@@ -166,6 +166,8 @@ macOS の EventKit フレームワークを利用した統合 CLI ツールを S
 - reminder tags（`notes` 内 `#xxx`）
 - reminder geofence（座標直指定の位置アラーム）
 - event の structured location 書き込み
+- `agenda` コマンド（対象日のイベント + due / overdue リマインダーをまとめて取得）
+- AI 使いやすさ改善 batch: エラー hint / 相対日付トークン（`today`・`+Nd`・`+Nh` 等）/ 名前指定（`listTitle`・`calendarTitle`・`--list-title`・`--calendar-title`）/ 削除応答の `deletedItem` / 複数 ID `reminder complete`・`uncomplete` / `reminder create` バッチ（`items`）/ 重複ガード `--if-duplicate <warn|skip>`
 
 実装しない（決定済み）:
 
@@ -203,6 +205,8 @@ macOS の EventKit フレームワークを利用した統合 CLI ツールを S
 - event アラーム書き込み、`--span this|future`、`event find-free-slots`
 - reminder tags（`notes` 内 `#xxx`）、reminder geofence（座標直指定）
 - event structured location 書き込み
+- `agenda` コマンド
+- AI 使いやすさ改善 batch: エラー hint / 相対日付 / 名前指定（listTitle・calendarTitle）/ deletedItem / 複数 ID complete・uncomplete / reminder バッチ作成 / 重複ガード（`--if-duplicate`）
 - SKILL.md を追加コマンドと拡張フィールドに合わせて拡充
 
 **実装しない（決定済み）:**
