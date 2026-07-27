@@ -168,6 +168,7 @@ macOS の EventKit フレームワークを利用した統合 CLI ツールを S
 - event の structured location 書き込み
 - `agenda` コマンド（対象日のイベント + due / overdue リマインダーをまとめて取得）
 - AI 使いやすさ改善 batch: エラー hint / 相対日付トークン（`today`・`+Nd`・`+Nh` 等）/ 名前指定（`listTitle`・`calendarTitle`・`--list-title`・`--calendar-title`）/ 削除応答の `deletedItem` / 複数 ID `reminder complete`・`uncomplete` / `reminder create` バッチ（`items`）/ 重複ガード `--if-duplicate <warn|skip>`
+- `install-skill claude-code`: Claude Code 向け Agent Skill の同梱とグローバルインストール（`~/.claude/skills/eventkit-cli/`、`allowed-tools` による eventkit 事前承認付き）
 
 実装しない（決定済み）:
 
@@ -208,6 +209,7 @@ macOS の EventKit フレームワークを利用した統合 CLI ツールを S
 - `agenda` コマンド
 - AI 使いやすさ改善 batch: エラー hint / 相対日付 / 名前指定（listTitle・calendarTitle）/ deletedItem / 複数 ID complete・uncomplete / reminder バッチ作成 / 重複ガード（`--if-duplicate`）
 - SKILL.md を追加コマンドと拡張フィールドに合わせて拡充
+- `install-skill claude-code`（Claude Code 向け Agent Skill のグローバルインストール）
 
 **実装しない（決定済み）:**
 - reminder の繰り返しルール、reminder の時刻アラーム、event の繰り返しルール書き込み

@@ -51,7 +51,9 @@ eventkit reminder-list list # → Reminders 許可ダイアログ
 
 拒否してしまった / ダイアログが出なかったときは、System Settings → Privacy & Security → Calendars / Reminders で `eventkit`（または親プロセスの Terminal / OpenClaw）のトグルを ON にする。許可されていない状態で実行すると `PERMISSION_DENIED` (exit 3) が返る。
 
-### 4. OpenClaw に Skill を登録
+### 4. エージェントに Skill を登録
+
+OpenClaw 向け:
 
 ```bash
 eventkit install-skill openclaw
@@ -60,28 +62,37 @@ eventkit install-skill openclaw
 これで `~/.openclaw/workspace/skills/eventkit-cli/SKILL.md` に Skill が配置される。
 OpenClaw を再起動すれば Skill 一覧に現れ、Apple Reminders / Apple Calendar 関連の依頼を受けたときに自動で利用される。
 
-オプション:
+Claude Code 向け（グローバル / パーソナルスコープ）:
+
+```bash
+eventkit install-skill claude-code
+```
+
+これで `~/.claude/skills/eventkit-cli/SKILL.md` に Agent Skill が配置され、全プロジェクトの Claude Code セッションで利用可能になる。再起動不要（実行中のセッションにも即時反映される）。frontmatter の `allowed-tools: "Bash(eventkit *)"` により、スキル起動中の `eventkit` コマンドは権限プロンプト無しで実行される。
+
+オプション（両 runtime 共通）:
 
 | フラグ | 用途 |
 |---|---|
-| `--dest <path>` | 設置先を変更（デフォルト `~/.openclaw/workspace/skills/eventkit-cli`） |
+| `--dest <path>` | 設置先を変更（デフォルトは openclaw: `~/.openclaw/workspace/skills/eventkit-cli`、claude-code: `~/.claude/skills/eventkit-cli`） |
 | `--dry-run` | 書き込まず、設置内容を JSON で確認 |
 | `--force` | 既存ファイルを上書き |
 
 ```bash
 # 何が入るか先に確認
-eventkit install-skill openclaw --dry-run
+eventkit install-skill claude-code --dry-run
 
-# プロジェクトの workspace に入れる
-eventkit install-skill openclaw --dest /path/to/workspace/skills/eventkit-cli
+# プロジェクトスコープ（リポジトリ同梱）で入れる場合
+eventkit install-skill claude-code --dest /path/to/repo/.claude/skills/eventkit-cli
 
 # 既存スキルを上書き
-eventkit install-skill openclaw --force
+eventkit install-skill claude-code --force
 ```
 
-Skill 本体（`SKILL.md`）は `Sources/EventKitCLI/Skills/openclaw/SKILL.md` に同梱されており、
+Skill 本体（`SKILL.md`）は `Sources/EventKitCLI/Skills/<runtime>/SKILL.md` に同梱されており、
 ビルド成果物に埋め込まれる。内容を編集したい場合はそのファイルを書き換え、
-`swift build -c release` でビルドし直して `eventkit install-skill openclaw --force` で再配置する。
+`swift build -c release` でビルドし直して `eventkit install-skill <runtime> --force` で再配置する。
+`openclaw` と `claude-code` の SKILL.md は frontmatter のみ異なり本文は共通なので、本文を編集するときは両方に同じ変更を入れる。
 
 ## OpenClaw からの使い方
 
@@ -155,7 +166,7 @@ eventkit event create --input-json '{
 | `calendar` | `list` / `get` | カレンダー参照 |
 | `event` | `list` / `get` / `create` / `update` / `delete` / `find-free-slots` | イベント CRUD と空き時間検索（`create` は重複ガード対応） |
 | `agenda` | (トップレベル) | 対象日のイベント + due / overdue リマインダーをまとめて取得 |
-| `install-skill` | `openclaw` | バンドル済み OpenClaw Skill の設置 |
+| `install-skill` | `openclaw` / `claude-code` | バンドル済み Skill の設置（OpenClaw / Claude Code） |
 
 ### サポートする拡張機能
 
@@ -190,7 +201,8 @@ Sources/
   EventKitCore/    EventKit ラッパー、DTO、Service 層
   EventKitCLI/     swift-argument-parser ベースのコマンド定義
     Skills/
-      openclaw/    OpenClaw Skill ソース（ビルド時にバイナリへ埋め込まれる）
+      openclaw/     OpenClaw Skill ソース（ビルド時にバイナリへ埋め込まれる）
+      claude-code/  Claude Code Skill ソース（同上。本文は openclaw と共通）
   eventkit/        実行エントリーポイント + Info.plist
 Tests/
   EventKitCoreTests/
@@ -217,6 +229,7 @@ swift run eventkit  # 実行（デバッグビルド）
 ## ドキュメント
 
 - [`Sources/EventKitCLI/Skills/openclaw/SKILL.md`](Sources/EventKitCLI/Skills/openclaw/SKILL.md) — OpenClaw 向け Skill 本体（`install-skill openclaw` で配置されるソース）
+- [`Sources/EventKitCLI/Skills/claude-code/SKILL.md`](Sources/EventKitCLI/Skills/claude-code/SKILL.md) — Claude Code 向け Agent Skill 本体（`install-skill claude-code` で配置されるソース）
 - [`SKILL.md`](SKILL.md) — 人間向け Skill リファレンス（旧版）
 - [`docs/cli-spec.md`](docs/cli-spec.md) — CLI 仕様の正。各コマンドの引数と入出力 JSON
 - [`docs/architecture.md`](docs/architecture.md) / [`docs/architecture-detail.md`](docs/architecture-detail.md) — アーキテクチャ

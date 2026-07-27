@@ -48,6 +48,17 @@ EventKit CLI は OpenClaw からの利用を主用途として設計しており
 
 理由: ユーザーが手動で SKILL.md を編集している可能性があるため、明示的な意思表示無しでの上書きを避ける。冪等性は `--force` で確保する。
 
+## 追記: claude-code runtime の追加（2026-07-26）
+
+本決定で想定していた他 runtime 対応として `eventkit install-skill claude-code` を追加した。
+
+- Skill ソースは `Skills/claude-code/SKILL.md`。**本文は openclaw 版と共通で frontmatter のみ異なる**（本文を編集する際は両ファイルに同じ変更を入れる）
+- 既定の設置先は `~/.claude/skills/eventkit-cli/`（Claude Code のパーソナルスコープ。全プロジェクトで有効、セッション再起動不要）
+- frontmatter は Claude Code Agent Skills 仕様に合わせ `name` / `description` / `allowed-tools` を採用
+  - `allowed-tools: "Bash(eventkit *)"` によりスキル起動中の `eventkit` 実行を事前承認し、権限プロンプトを削減する
+  - Claude Code は未知の frontmatter フィールドを無視するため、openclaw 版の `metadata.openclaw` 等をそのまま流用しても動作はするが、Claude Code に無意味なフィールドを持ち込まないため frontmatter は分離した
+- 上書きポリシー・`--dest` / `--force` / `--dry-run` の挙動は openclaw と共通（`SkillInstaller` を runtime 汎用化して共有）
+
 ## 影響
 
 - `Package.swift` の `EventKitCLI` ターゲットに `resources` 設定が追加される
