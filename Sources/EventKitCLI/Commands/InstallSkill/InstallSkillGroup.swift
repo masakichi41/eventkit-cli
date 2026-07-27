@@ -6,6 +6,7 @@ public struct InstallSkillGroup: AsyncParsableCommand {
         abstract: "Install bundled agent skills",
         subcommands: [
             InstallSkillOpenClawCommand.self,
+            InstallSkillClaudeCodeCommand.self,
         ]
     )
 
