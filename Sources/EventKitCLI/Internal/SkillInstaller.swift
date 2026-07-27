@@ -1,6 +1,24 @@
 import EventKitCore
 import Foundation
 
+struct SkillRuntime {
+    let name: String
+    let resourceSubpath: String
+    let defaultDest: String
+
+    static let openClaw = SkillRuntime(
+        name: "openclaw",
+        resourceSubpath: "Skills/openclaw",
+        defaultDest: "~/.openclaw/workspace/skills/eventkit-cli"
+    )
+
+    static let claudeCode = SkillRuntime(
+        name: "claude-code",
+        resourceSubpath: "Skills/claude-code",
+        defaultDest: "~/.claude/skills/eventkit-cli"
+    )
+}
+
 struct SkillInstallEntry {
     let relativePath: String
     let data: Data
@@ -14,11 +32,13 @@ struct SkillInstallResult: Encodable {
 }
 
 enum SkillInstaller {
-    static let openClawRuntime = "openclaw"
-    static let openClawResourceSubpath = "Skills/openclaw"
-
-    static func installOpenClaw(dest: URL, force: Bool, dryRun: Bool) throws -> SkillInstallResult {
-        let entries = try loadOpenClawEntries()
+    static func install(
+        runtime: SkillRuntime,
+        dest: URL,
+        force: Bool,
+        dryRun: Bool
+    ) throws -> SkillInstallResult {
+        let entries = try loadEntries(runtime: runtime)
         let fm = FileManager.default
 
         if !dryRun {
@@ -27,18 +47,18 @@ enum SkillInstaller {
         }
 
         return SkillInstallResult(
-            runtime: openClawRuntime,
+            runtime: runtime.name,
             installedTo: dest.path,
             files: entries.map(\.relativePath).sorted(),
             dryRun: dryRun
         )
     }
 
-    static func loadOpenClawEntries() throws -> [SkillInstallEntry] {
+    static func loadEntries(runtime: SkillRuntime) throws -> [SkillInstallEntry] {
         guard let resourceURL = Bundle.module.resourceURL else {
             throw AppError.internalError(message: "Resource bundle is not available")
         }
-        let skillRoot = resourceURL.appendingPathComponent(openClawResourceSubpath)
+        let skillRoot = resourceURL.appendingPathComponent(runtime.resourceSubpath)
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: skillRoot.path, isDirectory: &isDir), isDir.boolValue else {
