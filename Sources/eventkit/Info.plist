@@ -3,6 +3,10 @@
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.masakichi41.eventkit</string>
+    <key>CFBundleName</key>
+    <string>eventkit</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
     <string>EventKit CLI needs access to your calendars.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
