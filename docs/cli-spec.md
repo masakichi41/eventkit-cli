@@ -63,6 +63,8 @@ AI は原則として次の流れで利用する。
 
 `hasMore` は `--limit` / `--offset` をサポートするコマンド（`reminder list`, `event list`）のみ含む。`reminder-list list` / `calendar list` は全件返却のため `hasMore` を含まない。
 
+値が無いフィールド（`dueDate` なし、`notes` なし、`location` なし等）は `null` ではなく**キーごと省略**される。読む側は「キーが無い = 値なし」として扱うこと。
+
 削除成功時:
 
 ```json
@@ -89,15 +91,48 @@ AI は原則として次の流れで利用する。
 }
 ```
 
-- `hint`: 省略可。AI エージェントがそのまま実行できる復旧手順の文。エラーコードごとに既定の hint を持ち、状況が分かる場合は呼び出し側でより具体的な文に差し替わる（例: `PERMISSION_DENIED` は「System Settings で権限を付与して再実行」、`NOT_FOUND` は「ID が失効した可能性があるので list で取り直す」、`SOURCE_NOT_WRITABLE` は「`--writable-only` で書き込み可能な対象を選ぶ」）
+- `hint`: 省略可。AI エージェントがそのまま実行できる復旧手順の文。**全エラーに付くわけではない**。`PERMISSION_DENIED` / `NOT_FOUND` / `SOURCE_NOT_WRITABLE` / `DATE_RANGE_INVALID` / `SAVE_FAILED` / `JSON_INPUT_INVALID` はコードごとの既定 hint を持ち、状況が分かる場合はより具体的な文に差し替わる（例: `NOT_FOUND` は「ID が失効した可能性があるので list で取り直す」、`SOURCE_NOT_WRITABLE` は「`--writable-only` で書き込み可能な対象を選ぶ」）。`INVALID_ARGUMENT` / `IO_FAILED` / `ALREADY_EXISTS` / `INTERNAL_ERROR` は既定 hint を持たず、呼び出し箇所が hint を付けた場合のみ出る（引数の parse エラー、名前解決の失敗、`--input-file` の読み込み失敗など）
 - `details`: 省略可。各値は文字列または文字列配列。状況別に次のキーが入る:
-  - `field`: JSON 入力の問題フィールド名（ドット区切り。配列は `alarms[0].offsetMinutes` 形式。バッチ入力では `items[2].title` のように位置を含む）
-  - `candidateIds` / `candidateTitles`: 名前解決（`listTitle` / `calendarTitle` / `--list-title` / `--calendar-title`）失敗時の候補。並行する 2 配列で、同じ index が対応する
-  - `missingIds`: 複数 ID 操作（`reminder complete` / `uncomplete` の複数 `--id`）で見つからなかった ID
+  - `field`: JSON 入力の問題フィールド名（ドット区切り。配列は `alarms[0].offsetMinutes` 形式。バッチ入力では `items[2].title` のように位置を含む）。JSON デコードエラー（型違い・必須欠落・null 不可）と `update` の `"title": null` で付く。`priority` / `location.proximity` の不正値は `INVALID_ARGUMENT` になり、`field` は付かない
+  - `option`: 引数エラーの対象オプション（例: `--id`、`--if-duplicate`、`--limit`）
+  - `argument`: 未知のサブコマンドや余分な位置引数（`Unexpected argument 'x'` の `x`）
+  - `candidateIds` / `candidateTitles`: 名前解決（`listTitle` / `calendarTitle` / `--list-title` / `--calendar-title`）や ID フィルタ（`--list-id` / `--calendar-id`）の失敗時の候補。並行する 2 配列で、同じ index が対応する
+  - `missingIds`: 複数 ID 操作（`reminder complete` / `uncomplete` の複数 `--id`）や ID フィルタで見つからなかった ID
+  - `listId` / `calendarId`: 書き込み先として見つからなかった ID
   - `itemIndex`: バッチ作成で問題のあったアイテムの 0-based index
   - `createdIds`: バッチ save が途中で失敗したときに、その時点までに作成済みだった ID
+  - `status`: `PERMISSION_DENIED` の原因（後述「権限エラー」）
+  - `path`: 読めなかった `--input-file` のパス
 
-JSON デコードエラーは具体化されており、`message` は「Missing required field: title」「Field 'priority' has invalid value 'urgent' (expected one of: none, low, medium, high)」「Field 'x' has wrong type (expected String)」のような形で返る。
+JSON デコードエラーは具体化されており、`message` は「Missing required field: title」「Field 'x' has wrong type (expected String)」「Field 'x' must not be null (expected String)」のような形で返る。`priority` の不正値はデコードではなく値の検証で弾かれ、`INVALID_ARGUMENT`（`Priority must be one of: none, low, medium, high`）になる。
+
+JSON 入力の未知のキーはエラーにならず無視される。
+
+### 引数エラー
+
+引数の誤りもすべて JSON envelope（`INVALID_ARGUMENT`、終了コード 2）で返す。必須オプションの欠落、未知のオプション、選択肢外の値（`--if-duplicate nope` 等）、未知のサブコマンド、`--limit` / `--offset` の負値、`complete` / `uncomplete` の `--id` 欠落が対象。`message` には引数パーサのメッセージがそのまま入り、`details.option`（または `details.argument`）で対象を示す。
+
+```json
+{"ok": false, "error": {"code": "INVALID_ARGUMENT", "message": "Missing expected argument '--id <id>'", "details": {"option": "--id"}, "hint": "Run the command with --help to see its options."}}
+```
+
+`--help`、`--version`、サブコマンドの help（`eventkit reminder` のようにサブコマンド無しでグループを呼んだ場合を含む）は例外で、従来どおりテキストを出力して終了コード 0 で終わる。
+
+### 権限エラー
+
+`PERMISSION_DENIED`（終了コード 3）には `details.status` が付く。
+
+| `status` | 意味 |
+|----------|------|
+| `denied` | 起動元アプリのアクセスが OFF |
+| `restricted` | MDM / スクリーンタイム等のポリシーで制限されている |
+| `writeOnly` | カレンダーが「イベントの追加のみ」許可。フルアクセスが必要 |
+| `notGranted` | 権限を要求したが許可されなかった。ダイアログを出せなかった可能性が高い（非対話のエージェント、SSH 等） |
+| `sandboxBlocked` | サンドボックスが `com.apple.CalendarAgent` / `com.apple.remindd` への XPC 接続（mach-lookup）を遮断した |
+
+- 権限は eventkit 自身ではなく、eventkit を起動したアプリ（Terminal / iTerm2 / Ghostty / IDE など）に付与される。System Settings > Privacy & Security > Calendars / Reminders でそのアプリを ON にする。許可ダイアログを出すには、ターミナルアプリから直接一度実行する
+- `sandboxBlocked` は権限自体は付与済みのこともある（サンドボックス内では権限要求前の状態が「未決定」に見える）。Claude Code の場合は settings の `sandbox.network.allowMachLookup` に `["com.apple.CalendarAgent","com.apple.remindd"]` を追加するか、`sandbox.excludedCommands` に `"eventkit *"` を入れる
+- `hint` には状態ごとの具体的な手順が入る
 
 ### 終了コード
 
@@ -122,8 +157,8 @@ JSON デコードエラーは具体化されており、`message` は「Missing 
 - `SOURCE_NOT_WRITABLE`
 - `DATE_RANGE_INVALID`
 - `SAVE_FAILED`
-- `IO_FAILED`
-- `UNSUPPORTED_FEATURE`
+- `IO_FAILED` — `--input-file` を読めない場合など
+- `UNSUPPORTED_FEATURE` — 予約済み。現状どのコマンドも返さない（JSON の未知キーは無視される）
 - `INTERNAL_ERROR`
 
 ### 日時の扱い
@@ -155,11 +190,14 @@ JSON デコードエラーは具体化されており、`message` は「Missing 
 - `reminder list` の `--due-start` / `--due-end`
 - JSON 入力の `dueDate`（reminder）、`start` / `end`（event）
 
+負のトークンは空白区切りでも `=` 区切りでも渡せる（`--start -30d` / `--start=-30d`）。
+
 意味論:
 
 - 日付系トークン（`today` / `tomorrow` / `yesterday`）はローカル日境界 00:00 として解決される
 - `+Nd` / `-Nd` は now を基準にした連続オフセット（now ± N×24h）。`+Nh` / `-Nh` は now ± N 時間
-- date-only 文脈（reminder の `dueDate`、終日イベントの `start` / `end`）では、`today` 等や `+Nd` は **日付** として解決される。この文脈で `+Nh` / `-Nh` を渡すと `INVALID_ARGUMENT`
+- JSON 入力の `dueDate`（reminder）と `start` / `end`（event）では、`today` 等や `+Nd` は **日付**（date-only）として解決される
+- event の `start` / `end` の `+Nh` / `-Nh` は時刻付き instant として解決される（時間指定イベントになる）。reminder の `dueDate` に `+Nh` / `-Nh` を渡すと `INVALID_ARGUMENT`
 
 相対トークンを使った `list` 系コマンドの応答には、解決後の絶対時刻を示す `resolvedRange` が付く（詳細は各コマンドの節を参照）。
 
@@ -171,12 +209,12 @@ JSON デコードエラーは具体化されており、`message` は「Missing 
 - `--input-file /path/to/input.json`
 - `--input-stdin`（stdin から読む）
 
-3 つのうちいずれか 1 つを必須とする。複数指定、または未指定の場合は `INVALID_ARGUMENT` とする。
+3 つのうちいずれか 1 つを必須とする。複数指定、または未指定の場合は `INVALID_ARGUMENT` とする。`--input-file` のファイルを読めない場合は `IO_FAILED`（終了コード 5、`details.path` 付き）。
 
 ### 値の更新ルール
 
 - `update` で未指定のフィールドは変更しない
-- `update` で `null` を渡したフィールドは値をクリアする
+- `update` で `null` を渡したフィールドは値をクリアする。ただしクリアできないフィールド（`title`、`listId` / `listTitle`、`calendarId` / `calendarTitle`、event の `start` / `end`）に `null` を渡すと `INVALID_ARGUMENT`
 - `update` で配列を渡したフィールドは全置換する
 - 完了状態の変更は専用コマンドで扱い、`update` では扱わない
 
@@ -194,6 +232,11 @@ ID を取得する discovery 往復を省くため、書き込み先や `list` �
 - create / update（書き込み先）で同名が複数 → `INVALID_ARGUMENT` + 同 `details`
 - `list` フィルタでは同名が複数あっても全部マッチする。0 件のときのみ `NOT_FOUND` + candidates
 
+ID による指定も用途ごとに検証する:
+
+- 書き込み先の `listId` は reminder list、`calendarId` は event カレンダーの ID でなければならない。用途違いの ID（`calendar list` の ID を `listId` に渡す等）や未知の ID は `NOT_FOUND`（`details.listId` / `details.calendarId` 付き）
+- `--list-id` / `--calendar-id` フィルタ（`reminder list` / `event list` / `event find-free-slots` / `agenda`）に未知または用途違いの ID が 1 つでも含まれると `NOT_FOUND`（`details.missingIds` と candidates 付き）。未知の ID を黙って捨てることはない
+
 ### 重複ガード
 
 `reminder create` / `event create` は `--if-duplicate <warn|skip>`（デフォルト `warn`）を受け付ける。意図しない二重作成を避け、AI エージェントがタイムアウト後などに作成をリトライしても複製を生まないための仕組み。
@@ -208,7 +251,7 @@ ID を取得する discovery 往復を省くため、書き込み先や `list` �
 - `warn`: 通常どおり作成し、応答に `"warning": {"code": "DUPLICATE_SUSPECTED", "duplicateOf": "<既存ID>", "message": "..."}` を付与する
 - `skip`: 作成せず既存アイテムを `item` として返し、`"skipped": true` と上記 `warning` を付与する。終了コードは 0
 - 重複が無い場合の応答は従来とバイト単位で同一（`warning` / `skipped` は出ない）
-- バッチ作成（`items`）との併用で `skip` を指定すると `INVALID_ARGUMENT`
+- バッチ作成（`items`）では重複チェックをしない（`warning` も付かない）。バッチとの併用で `skip` を指定すると `INVALID_ARGUMENT`
 
 ## コマンド一覧
 
@@ -250,20 +293,22 @@ eventkit agenda
 
 主な引数:
 
-- `--list-id <id>`: 対象 list を絞る。複数指定可
+- `--list-id <id>`: 対象 list を絞る。複数指定可。未知の ID（event カレンダーの ID を含む）があれば `NOT_FOUND`
 - `--list-title <title>`: 対象 list をタイトル名で絞る（大文字小文字無視の完全一致）。複数指定可。同名が複数あれば全部マッチ、0 件なら `NOT_FOUND` + candidates。`--list-id` と併用可（両者の和集合）
 - `--status <open|completed|all>`: デフォルトは `open`
 - `--query <text>`: タイトル、メモ、URL を対象に大文字小文字区別なしの部分一致検索（OR）
 - `--priority <none|low|medium|high>`: 複数指定可
 - `--tag <tag>`: タグ名でフィルタ。複数指定すると AND マッチ。`#` は付けない（例: `--tag shopping`）
-- `--due-start <iso8601>`: due なしのリマインダーは除外される。日付のみ `dueDate` は当日 `00:00:00`（システムローカル TZ）として比較。相対日付トークン（`today` / `+3d` 等）も可
-- `--due-end <iso8601>`: due なしのリマインダーは除外される。日付のみ `dueDate` は当日 `00:00:00`（システムローカル TZ）として比較。相対日付トークンも可
+- `--due-start <iso8601>`: この時刻以降（含む）。due なしのリマインダーは除外される。日付のみ `dueDate` は当日 `00:00:00`（システムローカル TZ）として比較。相対日付トークン（`today` / `+3d` / `-7d` 等）も可
+- `--due-end <iso8601>`: この時刻より前（**含まない**）。due なしのリマインダーは除外される。日付のみ `dueDate` は当日 `00:00:00`（システムローカル TZ）として比較。相対日付トークンも可
+
+`--due-start` / `--due-end` は `event list` / `agenda` と同じ半開区間 `[start, end)`。`--due-start today --due-end tomorrow` は今日が期限のものだけを返す（明日が期限の date-only リマインダーは明日 00:00 として比較されるため、終端ちょうどで除外される）。
 - `--limit <n>`: デフォルト 10
 - `--offset <n>`: デフォルト 0
 
 ソート順: `dueDate` 昇順。due なしのリマインダーは末尾。
 
-`--due-start` / `--due-end` に相対トークンを使った場合、応答に解決後の絶対時刻を示す `resolvedRange` が付く。指定した側のみ含まれる（例: `--due-start today` だけなら `{"resolvedRange": {"start": "...", "end": null}}`）。相対トークンを使わなければ `resolvedRange` は出ない。
+`--due-start` / `--due-end` に相対トークンを使った場合、応答に解決後の絶対時刻を示す `resolvedRange` が付く。指定した側のみ含まれる（例: `--due-start today` だけなら `{"resolvedRange": {"start": "..."}}` で、`end` キーは省略される）。相対トークンを使わなければ `resolvedRange` は出ない。
 
 返却:
 
@@ -277,7 +322,6 @@ eventkit agenda
       "status": "open",
       "priority": "medium",
       "dueDate": "2026-04-07T18:00:00+09:00",
-      "completedAt": null,
       "list": {
         "id": "LIST_ID",
         "title": "Inbox"
@@ -309,10 +353,8 @@ eventkit agenda
     "priority": "medium",
     "dueDate": "2026-04-07T18:00:00+09:00",
     "hasDueTime": true,
-    "completedAt": null,
     "notes": "駅前の店で買う\n\n#shopping #home",
     "tags": ["shopping", "home"],
-    "url": null,
     "location": {
       "title": "スーパー",
       "latitude": 35.6895,
@@ -328,6 +370,7 @@ eventkit agenda
 }
 ```
 
+- 未完了なので `completedAt` が、URL が無いので `url` が省略されている（値の無いフィールドはキーごと省略される）
 - `tags` は `notes` 内の `#xxx` トークンをパースした結果。EventKit 公開 API にタグは存在しないため、`notes` 末尾の `#shopping #home` 形式で永続化している。Apple Reminders アプリの「本物のタグ」とは連動しない
 - `location` は位置ベースのリマインダー（geofence）が設定されている場合のみ返る。時刻アラームは書き込み対象外のため、`alarms` フィールドは読み取り時のみ
 
@@ -361,7 +404,8 @@ eventkit agenda
 
 - `listId` の代わりに `listTitle`（書き込み可能なリスト名・大文字小文字無視の完全一致）も使える。`listId` / `listTitle` は排他で、どちらか一方が必須（グローバル仕様「名前による対象指定」を参照）
 - `tags`: 省略可。指定すると `notes` に `#tag1 #tag2` 形式で付与される。`notes` 内の既存 `#xxx` は先に削除されて置き換わる
-- `location`: 省略可。位置ベースのリマインダー（geofence）を作る。`proximity` は `"enter"` か `"leave"` のいずれかが必須
+- `location`: 省略可。位置ベースのリマインダー（geofence）を作る。`proximity` は `"enter"` か `"leave"` のいずれかが必須（欠落・不正値は `INVALID_ARGUMENT`。`details.field` は付かない）
+- `priority`: `none` / `low` / `medium` / `high`。それ以外は `INVALID_ARGUMENT`（`details.field` は付かない）
 
 リスト名指定での最小入力（discovery 往復が不要）:
 
@@ -437,6 +481,7 @@ eventkit agenda
 }
 ```
 
+- `title`: `null` は `INVALID_ARGUMENT`（`details.field: "title"`）。タイトルはクリアできない
 - `listId` の代わりに `listTitle`（書き込み可能なリスト名・大文字小文字無視の完全一致）でも移動先を指定できる。`listId` / `listTitle` は排他。どちらも `null` を渡すとエラー（移動先リストはクリアできない）
 - `dueDate`: 相対日付トークン（`today` / `tomorrow` / `yesterday` / `+Nd`）も使える（相対は date-only 期限として解決）
 - `tags`: 省略すると既存タグを保持。`[]` で全タグを削除、`null` で全タグを削除（どちらも同じ結果）。値を渡すと全置換
@@ -619,9 +664,9 @@ eventkit agenda
 
 主な引数:
 
-- `--start <iso8601>`: 必須。相対日付トークン（`today` / `+3d` / `+2h` 等）も可
-- `--end <iso8601>`: 必須。相対日付トークンも可
-- `--calendar-id <id>`: 複数指定可
+- `--start <iso8601>`: 必須。相対日付トークン（`today` / `+3d` / `+2h` / `-30d` 等）も可
+- `--end <iso8601>`: 必須（この時刻は含まない）。相対日付トークンも可
+- `--calendar-id <id>`: 複数指定可。未知の ID（reminder list の ID を含む）があれば `NOT_FOUND`
 - `--calendar-title <title>`: カレンダー名で絞る（大文字小文字無視の完全一致）。複数指定可。同名が複数あれば全部マッチ、0 件なら `NOT_FOUND` + candidates。`--calendar-id` と併用可（和集合）
 - `--query <text>`: タイトル、メモ、場所を対象に大文字小文字区別なしの部分一致検索（OR）
 - `--limit <n>`: デフォルト 10
@@ -661,7 +706,6 @@ eventkit agenda
       "isRecurring": false,
       "start": "2026-04-08",
       "end": "2026-04-08",
-      "location": null,
       "calendar": {
         "id": "CALENDAR_ID",
         "title": "Personal"
@@ -717,9 +761,6 @@ eventkit agenda
     "isRecurring": false,
     "start": "2026-04-08",
     "end": "2026-04-08",
-    "location": null,
-    "notes": null,
-    "url": null,
     "calendar": {
       "id": "CALENDAR_ID",
       "title": "Personal"
@@ -728,6 +769,7 @@ eventkit agenda
 }
 ```
 
+- 終日イベントの例では `location` / `notes` / `url` が無いため、それらのキーは省略されている
 - `allDay` は読み取り専用フィールド。入力では `start` / `end` の形式で判定する。
 - `isRecurring` は読み取り専用フィールド。繰り返しイベントかどうかを示す。
 - `occurrenceDate` は読み取り専用フィールド。そのオカレンスの開始日時。繰り返しイベントでは `id` + `occurrenceDate` の組でオカレンスを一意に特定する。非繰り返しイベントでは `start` と同値。
@@ -822,10 +864,11 @@ eventkit agenda
 }
 ```
 
+- `title`: `null` は `INVALID_ARGUMENT`（`details.field: "title"`）。タイトルはクリアできない
 - `calendarId` の代わりに `calendarTitle`（書き込み可能なカレンダー名・大文字小文字無視の完全一致）でも移動先を指定できる。`calendarId` / `calendarTitle` は排他。どちらも `null` を渡すとエラー（移動先はクリアできない）
-- `start` / `end`: 相対日付トークン（`today` / `tomorrow` / `yesterday` / `+Nd` / `+Nh`）も使える
+- `start` / `end`: 相対日付トークン（`today` / `tomorrow` / `yesterday` / `+Nd` / `+Nh`）も使える。`null` は `INVALID_ARGUMENT`
 - `structuredLocation`: 未指定で既存保持、`null` で削除、値で置換。`radius` 省略可
-- 繰り返しイベントの場合、デフォルトは指定オカレンスのみ変更（`.thisEvent` span）。`--span future` を付けると以降のオカレンスも変更される
+- `--span <this|future>`: 繰り返しイベントの場合、デフォルト `this` は指定オカレンスのみ変更（`.thisEvent` span）。`future` を付けると以降のオカレンスも変更される。非繰り返しイベントに `future` を指定しても `this` として扱う（エラーにはならない）。`this` / `future` 以外は `INVALID_ARGUMENT`
 
 返却:
 
@@ -837,7 +880,7 @@ eventkit agenda
 
 - `--id <id>`
 - `--occurrence-date <iso8601>`: 繰り返しイベントの特定オカレンスを指定。繰り返しイベントでは必須
-- `--span <this|future>`: 繰り返しイベントの削除範囲。デフォルト `this`（指定オカレンスのみ、`.thisEvent` span）。`future` で以降のオカレンスも削除
+- `--span <this|future>`: 繰り返しイベントの削除範囲。デフォルト `this`（指定オカレンスのみ、`.thisEvent` span）。`future` で以降のオカレンスも削除。非繰り返しイベントに `future` を指定しても `this` として扱う
 
 返却:
 
@@ -852,7 +895,7 @@ eventkit agenda
 
 - `--start <iso8601>`: 必須。相対日付トークン（`today` / `+2h` 等）も可
 - `--end <iso8601>`: 必須。相対日付トークンも可
-- `--calendar-id <id>`: 対象カレンダーを絞る。複数指定可
+- `--calendar-id <id>`: 対象カレンダーを絞る。複数指定可。未知の ID があれば `NOT_FOUND`
 - `--calendar-title <title>`: カレンダー名で絞る（大文字小文字無視の完全一致）。複数指定可。0 件なら `NOT_FOUND` + candidates。`--calendar-id` と併用可（和集合）
 - `--min-duration <minutes>`: 最小スロット長（分）。デフォルト 30。これ未満の隙間は除外
 
@@ -883,9 +926,9 @@ eventkit agenda
 
 主な引数:
 
-- `--date <YYYY-MM-DD|today|tomorrow>`: 対象日。デフォルト `today`
-- `--calendar-id <id>`: イベントを絞るカレンダー ID。複数指定可
-- `--list-id <id>`: リマインダーを絞るリスト ID。複数指定可
+- `--date <YYYY-MM-DD|today|tomorrow>`: 対象日。デフォルト `today`。`today` / `tomorrow` は大文字小文字を区別しない。それ以外（`yesterday` や `+1d` 等）は `INVALID_ARGUMENT`
+- `--calendar-id <id>`: イベントを絞るカレンダー ID。複数指定可。未知の ID があれば `NOT_FOUND`
+- `--list-id <id>`: リマインダーを絞るリスト ID。複数指定可。未知の ID があれば `NOT_FOUND`
 - `--no-overdue`: overdue リマインダーを出力から除外する
 
 対象範囲:
@@ -935,7 +978,9 @@ eventkit agenda
 
 AI 使いやすさ改善 batch（実装済み）:
 
-- エラーの自己回復化: 全エラー envelope に `hint` を付与。`details` に `field` / `candidateIds` / `candidateTitles` / `missingIds` / `itemIndex` / `createdIds` を状況別に同梱。JSON デコードエラーの具体化
+- エラーの自己回復化: 主要なエラーに `hint` を付与（全エラーではない。グローバル仕様「出力 envelope」を参照）。`details` に `field` / `option` / `candidateIds` / `candidateTitles` / `missingIds` / `itemIndex` / `createdIds` / `status` を状況別に同梱。JSON デコードエラーの具体化
+- 引数エラーの JSON 化（parse エラーも `INVALID_ARGUMENT` envelope で返す）
+- 権限エラーの原因分類（`details.status`、サンドボックスによる XPC 遮断の検出）
 - 相対日付トークン（`today` / `tomorrow` / `yesterday` / `+Nd` / `-Nd` / `+Nh` / `-Nh`）と、相対トークン使用時の `resolvedRange`
 - 名前による対象指定: create / update の `listTitle` / `calendarTitle`、list フィルタの `--list-title` / `--calendar-title`
 - 削除応答の `deletedItem`（reminder / event / reminder-list の delete）

@@ -10,7 +10,7 @@ public struct EventUpdateCommand: AsyncParsableCommand {
 
         Update semantics (per field):
           omitted    Keep the current value.
-          null       Clear the value.
+          null       Clear the value (title / start / end / calendarId / calendarTitle cannot be null).
           array      Replace the whole array (no merge).
 
         Example JSON:

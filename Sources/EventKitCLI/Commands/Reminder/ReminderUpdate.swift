@@ -10,7 +10,7 @@ public struct ReminderUpdateCommand: AsyncParsableCommand {
 
         Update semantics (per field):
           omitted    Keep the current value.
-          null       Clear the value.
+          null       Clear the value (title / listId / listTitle cannot be null).
           array      Replace the whole array (no merge).
         Completion is changed with `reminder complete` / `reminder uncomplete`, not here.
 
