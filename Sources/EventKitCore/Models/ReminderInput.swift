@@ -76,6 +76,13 @@ public enum Patchable<T: Decodable>: Decodable {
         }
         return false
     }
+
+    /// Throws INVALID_ARGUMENT when a field that can be changed but never
+    /// cleared (e.g. `title`) was sent as an explicit `null`.
+    public static func rejectNull(_ patch: Patchable<T>?, field: String) throws {
+        guard patch?.isNull == true else { return }
+        throw AppError.invalidArgument(message: "\(field) cannot be null", details: ["field": field])
+    }
 }
 
 public struct ReminderUpdatePatch: Decodable {

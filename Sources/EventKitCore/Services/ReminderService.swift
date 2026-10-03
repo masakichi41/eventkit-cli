@@ -243,6 +243,7 @@ public struct ReminderService {
     }
 
     public func update(id: String, patch: ReminderUpdatePatch) throws -> ReminderDetailDTO {
+        try Patchable.rejectNull(patch.title, field: "title")
         let reminder = try resolveReminder(id: id)
         try ensureWritable(reminder.calendar)
 

@@ -19,6 +19,28 @@ final class PatchableTests: XCTestCase {
         XCTAssertFalse(patch.title?.isNull ?? true)
     }
 
+    func testNullTitleIsRejectedAsInvalidArgument() throws {
+        let reminderPatch = try JSONCoding.decoder.decode(ReminderUpdatePatch.self, from: Data(#"{"title":null}"#.utf8))
+        XCTAssertThrowsError(try Patchable.rejectNull(reminderPatch.title, field: "title")) { error in
+            XCTAssertEqual(
+                error as? AppError,
+                .invalidArgument(message: "title cannot be null", details: ["field": "title"])
+            )
+        }
+
+        let eventPatch = try JSONCoding.decoder.decode(EventUpdatePatch.self, from: Data(#"{"title":null}"#.utf8))
+        XCTAssertThrowsError(try Patchable.rejectNull(eventPatch.title, field: "title")) { error in
+            XCTAssertEqual((error as? AppError)?.code, "INVALID_ARGUMENT")
+        }
+    }
+
+    func testOmittedOrValueTitleIsAccepted() throws {
+        let omitted = try JSONCoding.decoder.decode(ReminderUpdatePatch.self, from: Data("{}".utf8))
+        XCTAssertNoThrow(try Patchable.rejectNull(omitted.title, field: "title"))
+        let value = try JSONCoding.decoder.decode(EventUpdatePatch.self, from: Data(#"{"title":"x"}"#.utf8))
+        XCTAssertNoThrow(try Patchable.rejectNull(value.title, field: "title"))
+    }
+
     func testTagsMissingDecodesToNil() throws {
         let patch = try JSONCoding.decoder.decode(ReminderUpdatePatch.self, from: Data("{}".utf8))
         XCTAssertNil(patch.tags)

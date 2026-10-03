@@ -116,6 +116,7 @@ public struct EventService {
     }
 
     public func update(id: String, occurrenceDate: String?, patch: EventUpdatePatch, span: String = "this") throws -> EventDetailDTO {
+        try Patchable.rejectNull(patch.title, field: "title")
         let event = try resolveEvent(id: id, occurrenceDate: occurrenceDate)
         try ensureWritable(event.calendar)
 
