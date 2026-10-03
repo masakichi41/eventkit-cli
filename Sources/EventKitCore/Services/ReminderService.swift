@@ -21,7 +21,7 @@ public struct ReminderService {
         limit: Int,
         offset: Int
     ) async throws -> (items: [ReminderSummaryDTO], count: Int) {
-        let calendars = store.calendars(matchingIdentifiers: listIds)
+        let calendars = try store.calendars(matchingIdentifiers: listIds, for: .reminder)
         let normalizedStatus = try normalizeReminderStatus(status)
         let normalizedPriorities = try Set(priorities.map(Priority.init(validating:)))
 
@@ -53,7 +53,7 @@ public struct ReminderService {
         rangeStart: Date,
         rangeEnd: Date
     ) async throws -> (due: (items: [ReminderSummaryDTO], count: Int), overdue: (items: [ReminderSummaryDTO], count: Int)) {
-        let calendars = store.calendars(matchingIdentifiers: listIds)
+        let calendars = try store.calendars(matchingIdentifiers: listIds, for: .reminder)
         let reminders = try await fetchReminders(status: "open", calendars: calendars)
 
         var due: [EKReminder] = []

@@ -85,4 +85,39 @@ final class TitleMatcherTests: XCTestCase {
         )
         XCTAssertEqual(match.id, "X")
     }
+
+    // MARK: - matchIds (--calendar-id / --list-id filters)
+
+    func testMatchIdsReturnsKnownIdsDeduplicated() throws {
+        let matches = try TitleMatcher.matchIds(
+            ["C", "A", "C"],
+            among: candidates,
+            entityLabel: "Reminder list",
+            optionName: "--list-id"
+        )
+        XCTAssertEqual(matches.map(\.id), ["C", "A"])
+    }
+
+    func testMatchIdsAllUnknownIsNotFoundInsteadOfNoFilter() {
+        XCTAssertThrowsError(
+            try TitleMatcher.matchIds(["BOGUS"], among: candidates, entityLabel: "Reminder list", optionName: "--list-id")
+        ) { error in
+            guard case let AppError.notFound(message, details, hint) = error else {
+                return XCTFail("Expected notFound, got \(error)")
+            }
+            XCTAssertEqual(message, "Reminder list not found for --list-id: BOGUS")
+            XCTAssertEqual(details?.values["missingIds"], .stringArray(["BOGUS"]))
+            XCTAssertEqual(details?.values["candidateIds"], .stringArray(["A", "B", "C", "D"]))
+            XCTAssertNotNil(hint)
+        }
+    }
+
+    func testMatchIdsPartiallyUnknownReportsOnlyMissing() {
+        XCTAssertThrowsError(
+            try TitleMatcher.matchIds(["A", "X", "Y"], among: candidates, entityLabel: "Calendar", optionName: "--calendar-id")
+        ) { error in
+            XCTAssertEqual((error as? AppError)?.code, "NOT_FOUND")
+            XCTAssertEqual((error as? AppError)?.details?.values["missingIds"], .stringArray(["X", "Y"]))
+        }
+    }
 }

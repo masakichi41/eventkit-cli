@@ -34,11 +34,21 @@ extension EKEventStore {
         calendars(for: entityType).first { $0.calendarIdentifier == id }
     }
 
-    /// Resolves `--calendar-id` / `--list-id` filter values for a fetch predicate.
-    /// Returns `nil` (search every calendar) when no IDs were given. Unknown IDs
-    /// are dropped, so a filter made only of unknown IDs yields an empty array.
-    func calendars(matchingIdentifiers ids: [String]) -> [EKCalendar]? {
+    /// Resolves `--calendar-id` (events) / `--list-id` (reminders) filter values
+    /// for a fetch predicate. Returns `nil` (search every calendar) when no IDs
+    /// were given. An ID that is unknown, or belongs to the other entity type,
+    /// throws NOT_FOUND (see `TitleMatcher.matchIds`).
+    func calendars(matchingIdentifiers ids: [String], for entityType: EKEntityType) throws -> [EKCalendar]? {
         guard !ids.isEmpty else { return nil }
-        return ids.compactMap { calendar(withIdentifier: $0) }
+        let all = calendars(for: entityType)
+        let isEvent = entityType == .event
+        let matches = try TitleMatcher.matchIds(
+            ids,
+            among: all.map { TitleMatcher.Candidate(id: $0.calendarIdentifier, title: $0.title) },
+            entityLabel: isEvent ? "Calendar" : "Reminder list",
+            optionName: isEvent ? "--calendar-id" : "--list-id"
+        )
+        let matchedIds = Set(matches.map(\.id))
+        return all.filter { matchedIds.contains($0.calendarIdentifier) }
     }
 }

@@ -20,7 +20,7 @@ public struct FreeSlotService {
             throw AppError.dateRangeInvalid(message: "start must be earlier than end")
         }
 
-        let calendars = store.calendars(matchingIdentifiers: calendarIds)
+        let calendars = try store.calendars(matchingIdentifiers: calendarIds, for: .event)
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
         let events = store.events(matching: predicate)
             .filter { !$0.isAllDay }
