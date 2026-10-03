@@ -17,4 +17,8 @@ struct Root: AsyncParsableCommand {
             AgendaCommand.self,
         ]
     )
+
+    static func main() async {
+        await CLIEntry.main(Root.self)
+    }
 }

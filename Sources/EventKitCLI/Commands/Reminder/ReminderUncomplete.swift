@@ -12,14 +12,9 @@ public struct ReminderUncompleteCommand: AsyncParsableCommand {
 
     public init() {}
 
-    public func validate() throws {
-        guard !id.isEmpty else {
-            throw AppError.invalidArgument(message: "At least one --id is required")
-        }
-    }
-
     public mutating func run() async {
         await CommandSupport.run {
+            try CommandSupport.requireIds(id)
             let provider = EventStoreProvider()
             try await AuthorizationService(provider: provider).ensureReminderAccess()
             let service = ReminderService(provider: provider)

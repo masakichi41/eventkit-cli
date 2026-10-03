@@ -30,17 +30,9 @@ public struct EventListCommand: AsyncParsableCommand {
 
     public init() {}
 
-    public func validate() throws {
-        guard limit >= 0 else {
-            throw AppError.invalidArgument(message: "--limit must be >= 0")
-        }
-        guard offset >= 0 else {
-            throw AppError.invalidArgument(message: "--offset must be >= 0")
-        }
-    }
-
     public mutating func run() async {
         await CommandSupport.run {
+            try CommandSupport.validatePagination(limit: limit, offset: offset)
             let provider = EventStoreProvider()
             try await AuthorizationService(provider: provider).ensureCalendarAccess()
 

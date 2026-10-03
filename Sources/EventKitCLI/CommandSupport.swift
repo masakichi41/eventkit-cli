@@ -15,6 +15,24 @@ enum CommandSupport {
         }
     }
 
+    /// Validates `--limit` / `--offset`. Called from `run()` (not `validate()`)
+    /// so a violation is reported as a JSON `INVALID_ARGUMENT` envelope.
+    static func validatePagination(limit: Int, offset: Int) throws {
+        guard limit >= 0 else {
+            throw AppError.invalidArgument(message: "--limit must be >= 0", details: ["option": "--limit"])
+        }
+        guard offset >= 0 else {
+            throw AppError.invalidArgument(message: "--offset must be >= 0", details: ["option": "--offset"])
+        }
+    }
+
+    /// Requires at least one repeatable `--id`.
+    static func requireIds(_ ids: [String]) throws {
+        guard !ids.isEmpty else {
+            throw AppError.invalidArgument(message: "At least one --id is required", details: ["option": "--id"])
+        }
+    }
+
     /// Build a `resolvedRange` from two required range endpoints. Returns `nil`
     /// (so the field is omitted) when neither endpoint used a relative token.
     static func resolvedRange(start: ResolvedDateTime, end: ResolvedDateTime) -> ResolvedRange? {
