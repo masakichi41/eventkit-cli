@@ -218,4 +218,46 @@ final class DateParsingTests: XCTestCase {
             )
         )
     }
+
+    // MARK: - Hour offsets in event start/end
+
+    func testEventRangeAcceptsHourOffsetsAsTimedEvent() throws {
+        let range = try DateParsing.parseEventRangeAllowingRelative(
+            start: "+1h",
+            end: "+2h",
+            now: fixedNow,
+            timeZone: jst
+        )
+        XCTAssertFalse(range.allDay)
+        XCTAssertEqual(range.startDate, fixedNow.addingTimeInterval(3_600))
+        XCTAssertEqual(range.endDate, fixedNow.addingTimeInterval(7_200))
+    }
+
+    func testEventRangeAcceptsHourOffsetMixedWithISODateTime() throws {
+        let range = try DateParsing.parseEventRangeAllowingRelative(
+            start: "-1h",
+            end: "2026-06-10T12:00:00+09:00",
+            now: fixedNow,
+            timeZone: jst
+        )
+        XCTAssertFalse(range.allDay)
+        XCTAssertEqual(range.startDate, instant(2026, 6, 10, 9, 0, 0, jst))
+    }
+
+    func testEventRangeRejectsHourOffsetMixedWithDayToken() {
+        // "+1h" is timed, "tomorrow" is date-only: same-format rule applies.
+        XCTAssertThrowsError(
+            try DateParsing.parseEventRangeAllowingRelative(start: "+1h", end: "tomorrow", now: fixedNow, timeZone: jst)
+        )
+    }
+
+    func testHourOffsetResolvesToDateTimeOnlyWhenAllowed() throws {
+        let resolved = try DateParsing.parseDateValueAllowingRelative(
+            "+6h", fieldName: "start", allowHourOffsets: true, now: fixedNow, timeZone: jst
+        )
+        XCTAssertTrue(resolved.wasRelative)
+        XCTAssertEqual(resolved.value, .dateTime(fixedNow.addingTimeInterval(6 * 3_600)))
+        // Reminder dueDate keeps rejecting hour offsets.
+        XCTAssertThrowsError(try DateParsing.parseReminderDueDateAllowingRelative("+6h", now: fixedNow, timeZone: jst))
+    }
 }

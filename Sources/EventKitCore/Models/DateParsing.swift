@@ -261,13 +261,23 @@ public enum DateParsing {
 
     /// Parse a value as either a relative token, an ISO 8601 datetime, or a date-only value.
     /// Used in date-only-capable contexts: reminder dueDate, event start/end.
+    ///
+    /// Day tokens (`today`, `+Nd`, ...) always resolve to a date-only value. Hour
+    /// offsets (`+Nh` / `-Nh`) resolve to a timed instant when
+    /// `allowHourOffsets` is true (event start/end), and are rejected otherwise
+    /// (reminder dueDate).
     public static func parseDateValueAllowingRelative(
         _ rawValue: String,
         fieldName: String,
+        allowHourOffsets: Bool = false,
         now: Date = Date(),
         timeZone: TimeZone = .autoupdatingCurrent
     ) throws -> ResolvedDateValue {
         if let token = RelativeDate.parse(rawValue) {
+            if allowHourOffsets, case .hours = token {
+                let date = try resolveDateTime(token, now: now, timeZone: timeZone)
+                return ResolvedDateValue(value: .dateTime(date), wasRelative: true)
+            }
             let dateOnly = try resolveDateOnly(token, fieldName: fieldName, now: now, timeZone: timeZone)
             return ResolvedDateValue(value: .dateOnly(dateOnly), wasRelative: true)
         }
@@ -335,8 +345,12 @@ public enum DateParsing {
         now: Date = Date(),
         timeZone: TimeZone = .autoupdatingCurrent
     ) throws -> EventDateRange {
-        let startValue = try parseDateValueAllowingRelative(rawStart, fieldName: "start", now: now, timeZone: timeZone).value
-        let endValue = try parseDateValueAllowingRelative(rawEnd, fieldName: "end", now: now, timeZone: timeZone).value
+        let startValue = try parseDateValueAllowingRelative(
+            rawStart, fieldName: "start", allowHourOffsets: true, now: now, timeZone: timeZone
+        ).value
+        let endValue = try parseDateValueAllowingRelative(
+            rawEnd, fieldName: "end", allowHourOffsets: true, now: now, timeZone: timeZone
+        ).value
         return try eventRange(start: startValue, end: endValue)
     }
 
