@@ -7,10 +7,10 @@ public struct EventListCommand: AsyncParsableCommand {
         abstract: "List events in a required time range"
     )
 
-    @Option(name: .long, help: "Range start: ISO 8601 with offset, or a relative token (today, tomorrow, yesterday, +Nd, -Nd, +Nh, -Nh)")
+    @Option(name: .long, parsing: .unconditional, help: "Range start: ISO 8601 with offset, or a relative token (today, tomorrow, yesterday, +Nd, -Nd, +Nh, -Nh)")
     public var start: String
 
-    @Option(name: .long, help: "Range end: ISO 8601 with offset, or a relative token (today, tomorrow, yesterday, +Nd, -Nd, +Nh, -Nh)")
+    @Option(name: .long, parsing: .unconditional, help: "Range end: ISO 8601 with offset, or a relative token (today, tomorrow, yesterday, +Nd, -Nd, +Nh, -Nh)")
     public var end: String
 
     @Option(name: .long, help: "Filter by calendar ID (repeatable)")

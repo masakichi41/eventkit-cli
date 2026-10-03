@@ -35,6 +35,13 @@ final class AgendaCommandParsingTests: XCTestCase {
         XCTAssertNoThrow(try AgendaCommand.parse(["--date", "2026-06-10"]))
     }
 
+    func testDateAcceptsDashPrefixedValueWithSpace() throws {
+        // Not a valid agenda date, but it must reach run() (JSON error) rather
+        // than fail in the parser as an unknown option.
+        let command = try AgendaCommand.parse(["--date", "-1d"])
+        XCTAssertEqual(command.date, "-1d")
+    }
+
     func testResolveAcceptsToday() {
         XCTAssertNoThrow(try AgendaDate.resolve("today"))
     }

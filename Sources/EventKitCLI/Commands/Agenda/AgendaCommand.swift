@@ -12,7 +12,7 @@ public struct AgendaCommand: AsyncParsableCommand {
     /// group's total count is still reported so callers can detect it.
     static let itemLimit = 50
 
-    @Option(name: .long, help: "Target date: YYYY-MM-DD, today, or tomorrow (default: today)")
+    @Option(name: .long, parsing: .unconditional, help: "Target date: YYYY-MM-DD, today, or tomorrow (default: today)")
     public var date = "today"
 
     @Option(name: .long, help: "Filter events by calendar ID (repeatable)")

@@ -25,10 +25,10 @@ public struct ReminderListCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Filter by tag (repeatable, AND match, no leading #)")
     public var tag: [String] = []
 
-    @Option(name: .long, help: "Due date range start: ISO 8601 with offset, or a relative token (today, tomorrow, yesterday, +Nd, -Nd, +Nh, -Nh)")
+    @Option(name: .long, parsing: .unconditional, help: "Due date range start: ISO 8601 with offset, or a relative token (today, tomorrow, yesterday, +Nd, -Nd, +Nh, -Nh)")
     public var dueStart: String?
 
-    @Option(name: .long, help: "Due date range end, exclusive: ISO 8601 with offset, or a relative token (today, tomorrow, yesterday, +Nd, -Nd, +Nh, -Nh)")
+    @Option(name: .long, parsing: .unconditional, help: "Due date range end, exclusive: ISO 8601 with offset, or a relative token (today, tomorrow, yesterday, +Nd, -Nd, +Nh, -Nh)")
     public var dueEnd: String?
 
     @Option(name: .long, help: "Maximum number of items to return")

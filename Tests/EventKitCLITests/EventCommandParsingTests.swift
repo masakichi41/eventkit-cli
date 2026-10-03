@@ -8,6 +8,29 @@ final class EventCommandParsingTests: XCTestCase {
         XCTAssertThrowsError(try EventListCommand.parse(["--end", "2026-04-08T11:00:00+09:00"]))
     }
 
+    // MARK: - negative relative tokens as space-separated values
+
+    func testEventListAcceptsNegativeRelativeTokensWithSpace() throws {
+        let command = try EventListCommand.parse(["--start", "-30d", "--end", "-1h"])
+        XCTAssertEqual(command.start, "-30d")
+        XCTAssertEqual(command.end, "-1h")
+        // The `=` form keeps working.
+        let equals = try EventListCommand.parse(["--start=-30d", "--end=today"])
+        XCTAssertEqual(equals.start, "-30d")
+    }
+
+    func testFindFreeSlotsAcceptsNegativeRelativeTokensWithSpace() throws {
+        let command = try EventFindFreeSlotsCommand.parse(["--start", "-2h", "--end", "+2h"])
+        XCTAssertEqual(command.start, "-2h")
+        XCTAssertEqual(command.end, "+2h")
+    }
+
+    func testReminderListAcceptsNegativeRelativeTokensWithSpace() throws {
+        let command = try ReminderListCommand.parse(["--due-start", "-7d", "--due-end", "-1d"])
+        XCTAssertEqual(command.dueStart, "-7d")
+        XCTAssertEqual(command.dueEnd, "-1d")
+    }
+
     // MARK: - create --if-duplicate
 
     func testEventCreateDefaultsToWarnPolicy() throws {
