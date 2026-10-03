@@ -17,18 +17,14 @@ public final class EventStoreProvider: EventStoreProviding {
     public func requestReminderAccess() async throws {
         let granted = try await requestAccess(entityType: .reminder)
         guard granted else {
-            throw AppError.permissionDenied(
-                message: "Reminder access denied. Grant access in System Settings > Privacy & Security > Reminders."
-            )
+            throw PermissionErrors.error(.notGranted, entity: .reminders)
         }
     }
 
     public func requestCalendarAccess() async throws {
         let granted = try await requestAccess(entityType: .event)
         guard granted else {
-            throw AppError.permissionDenied(
-                message: "Calendar access denied. Grant access in System Settings > Privacy & Security > Calendars."
-            )
+            throw PermissionErrors.error(.notGranted, entity: .calendars)
         }
     }
 

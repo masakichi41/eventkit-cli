@@ -8,6 +8,12 @@ enum CommandSupport {
         } catch let error as AppError {
             OutputWriter.writeError(error)
             Foundation.exit(error.exitCode)
+        } catch where PermissionErrors.isSandboxBlocked(error) {
+            // An EventKit call failed because a sandbox blocked its XPC
+            // connection (not a bug in eventkit): report it as a permission issue.
+            let wrapped = PermissionErrors.sandboxBlocked()
+            OutputWriter.writeError(wrapped)
+            Foundation.exit(wrapped.exitCode)
         } catch {
             let wrapped = AppError.internalError(message: error.localizedDescription)
             OutputWriter.writeError(wrapped)
