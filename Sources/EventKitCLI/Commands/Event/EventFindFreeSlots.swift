@@ -7,10 +7,10 @@ public struct EventFindFreeSlotsCommand: AsyncParsableCommand {
         abstract: "Find free time slots in a time range"
     )
 
-    @Option(name: .long, help: "Range start (ISO 8601 with offset)")
+    @Option(name: .long, help: "Range start: ISO 8601 with offset, or a relative token (today, tomorrow, yesterday, +Nd, -Nd, +Nh, -Nh)")
     public var start: String
 
-    @Option(name: .long, help: "Range end (ISO 8601 with offset)")
+    @Option(name: .long, help: "Range end: ISO 8601 with offset, or a relative token (today, tomorrow, yesterday, +Nd, -Nd, +Nh, -Nh)")
     public var end: String
 
     @Option(name: .long, help: "Filter by calendar ID (repeatable)")
