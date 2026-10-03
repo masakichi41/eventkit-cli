@@ -71,7 +71,6 @@ public struct ReminderListCommand: AsyncParsableCommand {
                 offset: offset
             )
 
-
             let hasMore = offset + result.items.count < result.count
             let resolvedRange = CommandSupport.resolvedRange(start: parsedDueStart, end: parsedDueEnd)
             OutputWriter.writeList(result.items, count: result.count, hasMore: hasMore, resolvedRange: resolvedRange)

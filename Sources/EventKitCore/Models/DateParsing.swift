@@ -274,10 +274,6 @@ public enum DateParsing {
         return ResolvedDateValue(value: try parseDateValue(rawValue, fieldName: fieldName), wasRelative: false)
     }
 
-    public static func parseReminderDueDate(_ rawValue: String) throws -> DateValue {
-        try parseDateValue(rawValue, fieldName: "dueDate")
-    }
-
     /// Parse a reminder `dueDate` allowing relative tokens. Relative tokens always
     /// resolve to a date-only due date (use ISO 8601 when a specific time is needed).
     public static func parseReminderDueDateAllowingRelative(

@@ -22,10 +22,6 @@ public enum OutputWriter {
         write(ListEnvelope(items: items, count: count, hasMore: hasMore, resolvedRange: resolvedRange))
     }
 
-    public static func writeDeleted(_ id: String) {
-        write(DeleteEnvelope<NoDeletedItem>(deletedId: id))
-    }
-
     public static func writeDeleted<T: Encodable>(_ id: String, item: T?) {
         write(DeleteEnvelope(deletedId: id, deletedItem: item))
     }

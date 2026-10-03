@@ -41,14 +41,6 @@ public struct EventService {
         try EventDetailDTO(event: resolveEvent(id: id, occurrenceDate: occurrenceDate))
     }
 
-    public func create(input: EventCreateInput) throws -> EventDetailDTO {
-        let calendar = try resolveEventCalendarForWrite(id: input.calendarId, title: input.calendarTitle)
-        let range = try DateParsing.parseEventRangeAllowingRelative(start: input.start, end: input.end)
-        let event = try buildEvent(input: input, calendar: calendar, range: range)
-        try save(event, span: .thisEvent)
-        return EventDetailDTO(event: event)
-    }
-
     /// Create an event, guarding against accidental duplicates.
     ///
     /// A duplicate is an existing event in the same calendar with the same title
