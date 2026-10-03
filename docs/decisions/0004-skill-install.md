@@ -1,5 +1,7 @@
 # Decision 0004: Skill 同梱と install-skill コマンドの方針
 
+> **状態: 廃止（superseded）**。2026-10-03 に [Decision 0005](0005-skill-distribution-via-repository.md) で置き換えた。`install-skill` コマンドとリソースバンドルは削除済みで、Skill はリポジトリの `skills/eventkit-cli/` から配布している。以下は当時の判断の記録として残す。
+
 ## 背景
 
 EventKit CLI は OpenClaw からの利用を主用途として設計しており、SKILL.md は MVP 完了時点で repo 直下に置かれている。ただし以下の課題がある。
