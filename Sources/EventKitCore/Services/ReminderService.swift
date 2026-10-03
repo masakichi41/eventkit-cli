@@ -448,8 +448,12 @@ public struct ReminderService {
     }
 
     private func resolveReminderCalendar(id: String, writableRequired: Bool) throws -> EKCalendar {
-        guard let calendar = store.calendar(withIdentifier: id), calendar.type != .subscription else {
-            throw AppError.notFound(message: "Reminder list was not found")
+        guard let calendar = store.calendar(withIdentifier: id, for: .reminder), calendar.type != .subscription else {
+            throw AppError.notFound(
+                message: "Reminder list was not found",
+                details: ["listId": id],
+                hint: "listId must be a reminder list ID from 'reminder-list list' (calendar IDs from 'calendar list' are not accepted)."
+            )
         }
         if writableRequired {
             try ensureWritable(calendar)

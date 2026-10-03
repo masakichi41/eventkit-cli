@@ -272,8 +272,12 @@ public struct EventService {
     }
 
     private func resolveEventCalendar(id: String, writableRequired: Bool) throws -> EKCalendar {
-        guard let calendar = store.calendar(withIdentifier: id) else {
-            throw AppError.notFound(message: "Calendar was not found")
+        guard let calendar = store.calendar(withIdentifier: id, for: .event) else {
+            throw AppError.notFound(
+                message: "Calendar was not found",
+                details: ["calendarId": id],
+                hint: "calendarId must be an event calendar ID from 'calendar list' (reminder list IDs are not accepted)."
+            )
         }
         if writableRequired {
             try ensureWritable(calendar)

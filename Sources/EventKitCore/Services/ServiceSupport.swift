@@ -26,6 +26,14 @@ enum ServiceSupport {
 }
 
 extension EKEventStore {
+    /// Looks up a calendar by ID among the calendars of one entity type.
+    /// `calendar(withIdentifier:)` alone also returns calendars of the other
+    /// type, so a reminder list ID would be accepted as an event calendar (and
+    /// vice versa). Returns `nil` for unknown IDs and for the wrong type.
+    func calendar(withIdentifier id: String, for entityType: EKEntityType) -> EKCalendar? {
+        calendars(for: entityType).first { $0.calendarIdentifier == id }
+    }
+
     /// Resolves `--calendar-id` / `--list-id` filter values for a fetch predicate.
     /// Returns `nil` (search every calendar) when no IDs were given. Unknown IDs
     /// are dropped, so a filter made only of unknown IDs yields an empty array.
