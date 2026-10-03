@@ -12,7 +12,7 @@ public struct AgendaCommand: AsyncParsableCommand {
     /// group's total count is still reported so callers can detect it.
     static let itemLimit = 50
 
-    @Option(name: .long, parsing: .unconditional, help: "Target date: YYYY-MM-DD, today, or tomorrow (default: today)")
+    @Option(name: .long, parsing: .unconditional, help: "Target date: YYYY-MM-DD, today, or tomorrow (keywords are case-insensitive)")
     public var date = "today"
 
     @Option(name: .long, help: "Filter events by calendar ID (repeatable)")
@@ -74,15 +74,15 @@ public struct AgendaCommand: AsyncParsableCommand {
 }
 
 /// Resolves the agenda `--date` argument into a calendar day in the system local
-/// timezone. Accepts `today`, `tomorrow`, or `YYYY-MM-DD`; anything else is an
-/// INVALID_ARGUMENT. `DateParsing` is intentionally not modified here, so the
-/// relative keywords are resolved locally while `YYYY-MM-DD` reuses the shared
+/// timezone. Accepts `today`, `tomorrow` (case-insensitive, surrounding
+/// whitespace ignored), or `YYYY-MM-DD`; anything else is an INVALID_ARGUMENT.
+/// The keywords are resolved locally while `YYYY-MM-DD` reuses the shared
 /// validating parser.
 struct AgendaDate {
     let dateOnly: DateOnly
 
     static func resolve(_ rawValue: String, now: Date = Date()) throws -> AgendaDate {
-        switch rawValue {
+        switch rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "today":
             guard let dateOnly = DateOnly(date: now) else {
                 throw AppError.invalidArgument(message: "Failed to resolve today's date")

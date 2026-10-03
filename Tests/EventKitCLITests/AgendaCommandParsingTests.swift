@@ -42,6 +42,18 @@ final class AgendaCommandParsingTests: XCTestCase {
         XCTAssertEqual(command.date, "-1d")
     }
 
+    func testResolveIsCaseInsensitive() throws {
+        let calendar = Calendar.autoupdatingCurrent
+        let now = calendar.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: 12))!
+        XCTAssertEqual(try AgendaDate.resolve("Today", now: now).dateOnly, DateOnly(year: 2026, month: 6, day: 10))
+        XCTAssertEqual(try AgendaDate.resolve("TOMORROW", now: now).dateOnly, DateOnly(year: 2026, month: 6, day: 11))
+    }
+
+    func testHelpShowsDefaultOnce() {
+        let help = AgendaCommand.helpMessage()
+        XCTAssertEqual(help.components(separatedBy: "default: today").count - 1, 1, help)
+    }
+
     func testResolveAcceptsToday() {
         XCTAssertNoThrow(try AgendaDate.resolve("today"))
     }
