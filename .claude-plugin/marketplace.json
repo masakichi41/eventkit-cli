@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "eventkit-cli",
+  "description": "Agent skill for eventkit, a JSON-only CLI for Apple Reminders and Apple Calendar on macOS",
+  "owner": {
+    "name": "masakichi41",
+    "url": "https://github.com/masakichi41"
+  },
+  "plugins": [
+    {
+      "name": "eventkit-cli",
+      "source": "./",
+      "description": "Manage Apple Reminders and Apple Calendar via the eventkit CLI (requires the eventkit binary on macOS)",
+      "category": "productivity"
+    }
+  ]
+}
