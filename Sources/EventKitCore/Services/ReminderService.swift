@@ -82,12 +82,6 @@ public struct ReminderService {
         try ReminderDetailDTO(reminder: resolveReminder(id: id))
     }
 
-    public func create(input: ReminderCreateInput) throws -> ReminderDetailDTO {
-        let reminder = try prepareReminder(from: input)
-        try save(reminder)
-        return ReminderDetailDTO(reminder: reminder)
-    }
-
     /// Create a reminder, guarding against accidental duplicates.
     ///
     /// A duplicate is an existing **open** reminder in the same list with the same
