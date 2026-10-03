@@ -23,9 +23,6 @@ let package = Package(
             dependencies: [
                 "EventKitCore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
-            ],
-            resources: [
-                .copy("Skills"),
             ]
         ),
         .executableTarget(

@@ -15,7 +15,6 @@ struct Root: AsyncParsableCommand {
             CalendarGroup.self,
             EventGroup.self,
             AgendaCommand.self,
-            InstallSkillGroup.self,
         ]
     )
 }
