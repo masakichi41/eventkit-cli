@@ -1,4 +1,3 @@
-import CoreLocation
 import EventKit
 import Foundation
 
@@ -22,7 +21,7 @@ public struct ReminderService {
         limit: Int,
         offset: Int
     ) async throws -> (items: [ReminderSummaryDTO], count: Int) {
-        let calendars = resolveReminderCalendars(listIds: listIds)
+        let calendars = store.calendars(matchingIdentifiers: listIds)
         let normalizedStatus = try normalizeReminderStatus(status)
         let normalizedPriorities = try Set(priorities.map(Priority.init(validating:)))
 
@@ -54,7 +53,7 @@ public struct ReminderService {
         rangeStart: Date,
         rangeEnd: Date
     ) async throws -> (due: (items: [ReminderSummaryDTO], count: Int), overdue: (items: [ReminderSummaryDTO], count: Int)) {
-        let calendars = resolveReminderCalendars(listIds: listIds)
+        let calendars = store.calendars(matchingIdentifiers: listIds)
         let reminders = try await fetchReminders(status: "open", calendars: calendars)
 
         var due: [EKReminder] = []
@@ -212,7 +211,7 @@ public struct ReminderService {
         reminder.calendar = calendar
         reminder.title = input.title
         reminder.notes = TagHelper.inject(tags: input.tags, into: input.notes)
-        reminder.url = try parseURL(input.url, fieldName: "url")
+        reminder.url = try ServiceSupport.parseURL(input.url, fieldName: "url")
         reminder.priority = try parsePriority(input.priority).eventKitValue
 
         if let dueDate = input.dueDate {
@@ -282,7 +281,7 @@ public struct ReminderService {
         }
 
         if let url = patch.url {
-            reminder.url = try parseURL(url.value, fieldName: "url")
+            reminder.url = try ServiceSupport.parseURL(url.value, fieldName: "url")
         }
 
         if patch.listId?.value != nil && patch.listTitle?.value != nil {
@@ -448,12 +447,6 @@ public struct ReminderService {
         return reminder
     }
 
-    private func resolveReminderCalendars(listIds: [String]) -> [EKCalendar]? {
-        guard !listIds.isEmpty else { return nil }
-        let calendars = listIds.compactMap { store.calendar(withIdentifier: $0) }
-        return calendars.isEmpty ? [] : calendars
-    }
-
     private func resolveReminderCalendar(id: String, writableRequired: Bool) throws -> EKCalendar {
         guard let calendar = store.calendar(withIdentifier: id), calendar.type != .subscription else {
             throw AppError.notFound(message: "Reminder list was not found")
@@ -584,14 +577,6 @@ public struct ReminderService {
         return try Priority(validating: rawValue)
     }
 
-    private func parseURL(_ rawValue: String?, fieldName: String) throws -> URL? {
-        guard let rawValue else { return nil }
-        guard let url = URL(string: rawValue) else {
-            throw AppError.invalidArgument(message: "\(fieldName) must be a valid URL")
-        }
-        return url
-    }
-
     private func ensureWritable(_ calendar: EKCalendar) throws {
         guard calendar.allowsContentModifications else {
             throw AppError.sourceNotWritable(message: "Target reminder list is read-only")
@@ -608,13 +593,8 @@ public struct ReminderService {
 
     private func makeLocationAlarm(from input: StructuredLocationInput) throws -> EKAlarm {
         let proximity = try parseProximity(input.proximity)
-        let structured = EKStructuredLocation(title: input.title)
-        structured.geoLocation = CLLocation(latitude: input.latitude, longitude: input.longitude)
-        if let radius = input.radius {
-            structured.radius = radius
-        }
         let alarm = EKAlarm()
-        alarm.structuredLocation = structured
+        alarm.structuredLocation = ServiceSupport.makeStructuredLocation(from: input)
         alarm.proximity = proximity
         return alarm
     }

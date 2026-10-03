@@ -1,4 +1,3 @@
-import CoreLocation
 import EventKit
 import Foundation
 
@@ -23,7 +22,7 @@ public struct EventService {
             throw AppError.dateRangeInvalid(message: "start must be earlier than end")
         }
 
-        let calendars = resolveEventCalendars(calendarIds)
+        let calendars = store.calendars(matchingIdentifiers: calendarIds)
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
         let filtered = store.events(matching: predicate)
             .filter { event in matches(event: event, query: query) }
@@ -103,10 +102,10 @@ public struct EventService {
         event.isAllDay = range.allDay
         event.location = input.location
         event.notes = input.notes
-        event.url = try parseURL(input.url, fieldName: "url")
+        event.url = try ServiceSupport.parseURL(input.url, fieldName: "url")
 
         if let structured = input.structuredLocation {
-            event.structuredLocation = makeStructuredLocation(from: structured)
+            event.structuredLocation = ServiceSupport.makeStructuredLocation(from: structured)
         }
 
         if let alarmInputs = input.alarms {
@@ -132,7 +131,7 @@ public struct EventService {
             if structuredLocation.isNull {
                 event.structuredLocation = nil
             } else if let value = structuredLocation.value {
-                event.structuredLocation = makeStructuredLocation(from: value)
+                event.structuredLocation = ServiceSupport.makeStructuredLocation(from: value)
             }
         }
 
@@ -141,7 +140,7 @@ public struct EventService {
         }
 
         if let url = patch.url {
-            event.url = try parseURL(url.value, fieldName: "url")
+            event.url = try ServiceSupport.parseURL(url.value, fieldName: "url")
         }
 
         if patch.calendarId?.value != nil && patch.calendarTitle?.value != nil {
@@ -272,12 +271,6 @@ public struct EventService {
         }
     }
 
-    private func resolveEventCalendars(_ ids: [String]) -> [EKCalendar]? {
-        guard !ids.isEmpty else { return nil }
-        let calendars = ids.compactMap { store.calendar(withIdentifier: $0) }
-        return calendars.isEmpty ? [] : calendars
-    }
-
     private func resolveEventCalendar(id: String, writableRequired: Bool) throws -> EKCalendar {
         guard let calendar = store.calendar(withIdentifier: id) else {
             throw AppError.notFound(message: "Calendar was not found")
@@ -345,14 +338,6 @@ public struct EventService {
         return fields.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
-    private func parseURL(_ rawValue: String?, fieldName: String) throws -> URL? {
-        guard let rawValue else { return nil }
-        guard let url = URL(string: rawValue) else {
-            throw AppError.invalidArgument(message: "\(fieldName) must be a valid URL")
-        }
-        return url
-    }
-
     private func isRecurring(_ event: EKEvent) -> Bool {
         !(event.recurrenceRules?.isEmpty ?? true)
     }
@@ -380,14 +365,5 @@ public struct EventService {
         } catch {
             throw AppError.saveFailed(message: "Failed to save event")
         }
-    }
-
-    private func makeStructuredLocation(from input: StructuredLocationInput) -> EKStructuredLocation {
-        let location = EKStructuredLocation(title: input.title)
-        location.geoLocation = CLLocation(latitude: input.latitude, longitude: input.longitude)
-        if let radius = input.radius {
-            location.radius = radius
-        }
-        return location
     }
 }

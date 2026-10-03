@@ -20,7 +20,7 @@ public struct FreeSlotService {
             throw AppError.dateRangeInvalid(message: "start must be earlier than end")
         }
 
-        let calendars = resolveCalendars(calendarIds)
+        let calendars = store.calendars(matchingIdentifiers: calendarIds)
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
         let events = store.events(matching: predicate)
             .filter { !$0.isAllDay }
@@ -66,11 +66,5 @@ public struct FreeSlotService {
             }
         }
         return merged
-    }
-
-    private func resolveCalendars(_ ids: [String]) -> [EKCalendar]? {
-        guard !ids.isEmpty else { return nil }
-        let calendars = ids.compactMap { store.calendar(withIdentifier: $0) }
-        return calendars.isEmpty ? [] : calendars
     }
 }

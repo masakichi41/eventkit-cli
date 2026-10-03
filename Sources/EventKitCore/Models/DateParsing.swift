@@ -392,10 +392,7 @@ public enum DateParsing {
     }
 
     public static func parseOccurrenceDate(_ rawValue: String) throws -> DateValue {
-        if rawValue.contains("T") {
-            return .dateTime(try parseOffsetDateTime(rawValue, fieldName: "occurrenceDate"))
-        }
-        return .dateOnly(try parseDateOnly(rawValue, fieldName: "occurrenceDate"))
+        try parseDateValue(rawValue, fieldName: "occurrenceDate")
     }
 
     public static func datesEqual(_ lhs: Date, _ rhs: Date, tolerance: TimeInterval = 1) -> Bool {
