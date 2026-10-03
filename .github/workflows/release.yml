@@ -54,9 +54,7 @@ jobs:
           BIN=.build/apple/Products/Release
           mkdir dist
           cp "$BIN/eventkit" LICENSE README.md dist/
-          cp -R "$BIN/eventkit-cli_EventKitCLI.bundle" dist/
-          (cd dist && zip -r "../eventkit-cli-$VERSION.zip" \
-            eventkit eventkit-cli_EventKitCLI.bundle LICENSE README.md)
+          (cd dist && zip "../eventkit-cli-$VERSION.zip" eventkit LICENSE README.md)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha256=$(shasum -a 256 "eventkit-cli-$VERSION.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
@@ -105,21 +103,25 @@ jobs:
             end
 
             def install
-              libexec.install "eventkit", "eventkit-cli_EventKitCLI.bundle"
-              bin.install_symlink libexec/"eventkit"
+              bin.install "eventkit"
             end
 
             def caveats
               <<~S
-                eventkit requires the Calendars / Reminders permission. Trigger the
-                dialogs once with:
+                eventkit needs Calendars / Reminders access. macOS grants it to the
+                app that launches eventkit (Terminal, iTerm2, Ghostty, ...), not to
+                eventkit itself. Run these once from that app to show the dialogs:
                   eventkit calendar list
                   eventkit reminder-list list
-                If denied, enable them in System Settings > Privacy & Security.
+                If denied, enable that app in System Settings > Privacy & Security.
 
-                To register the bundled agent skill:
-                  eventkit install-skill claude-code   # Claude Code (global)
-                  eventkit install-skill openclaw      # OpenClaw
+                To register the agent skill (pick one per agent):
+                  Claude Code:
+                    claude plugin marketplace add masakichi41/eventkit-cli
+                    claude plugin install eventkit-cli@eventkit-cli
+                  Other agents (including OpenClaw):
+                    npx skills add masakichi41/eventkit-cli
+                See the README for details.
               S
             end
 
