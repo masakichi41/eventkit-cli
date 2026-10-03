@@ -33,9 +33,10 @@ public struct JSONInputOptions: ParsableArguments {
             do {
                 return try Data(contentsOf: URL(fileURLWithPath: inputFile))
             } catch {
-                throw AppError.jsonInputInvalid(
-                    message: "Cannot read JSON input file",
-                    details: ["path": inputFile]
+                throw AppError.ioFailed(
+                    message: "Cannot read JSON input file: \(inputFile)",
+                    details: ["path": inputFile],
+                    hint: "Check that the file exists and is readable, or pass the JSON with --input-json / --input-stdin."
                 )
             }
         }

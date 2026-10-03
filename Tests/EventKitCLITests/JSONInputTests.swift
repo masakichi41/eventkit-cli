@@ -1,4 +1,5 @@
 import EventKitCLI
+import EventKitCore
 import XCTest
 
 final class JSONInputTests: XCTestCase {
@@ -18,6 +19,19 @@ final class JSONInputTests: XCTestCase {
     func testMissingSourceThrows() throws {
         let options = try JSONInputOptions.parse([])
         XCTAssertThrowsError(try options.readJSON())
+    }
+
+    func testUnreadableInputFileIsIOFailed() throws {
+        let missing = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("json")
+        let options = try JSONInputOptions.parse(["--input-file", missing.path])
+        XCTAssertThrowsError(try options.readJSON()) { error in
+            let appError = error as? AppError
+            XCTAssertEqual(appError?.code, "IO_FAILED")
+            XCTAssertEqual(appError?.exitCode, 5)
+            XCTAssertEqual(appError?.details, ["path": missing.path])
+        }
     }
 
     func testInputFileWorks() throws {
