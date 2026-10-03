@@ -543,14 +543,23 @@ public struct ReminderService {
     }
 
     private func matches(reminder: EKReminder, dueStart: Date?, dueEnd: Date?) -> Bool {
-        guard dueStart != nil || dueEnd != nil else { return true }
-        guard let comparisonDate = DateParsing.comparisonDate(forReminderDueDate: reminder.dueDateComponents) else {
+        Self.dueDate(reminder.dueDateComponents, isWithin: dueStart, dueEnd)
+    }
+
+    /// `--due-start` / `--due-end` filter: the half-open range `[start, end)`,
+    /// like event list and agenda. A date-only due date counts as 00:00 local
+    /// time of its day, so `--due-start today --due-end tomorrow` matches only
+    /// today's reminders. With any bound set, reminders without a due date are
+    /// excluded.
+    static func dueDate(_ components: DateComponents?, isWithin start: Date?, _ end: Date?) -> Bool {
+        guard start != nil || end != nil else { return true }
+        guard let comparisonDate = DateParsing.comparisonDate(forReminderDueDate: components) else {
             return false
         }
-        if let dueStart, comparisonDate < dueStart {
+        if let start, comparisonDate < start {
             return false
         }
-        if let dueEnd, comparisonDate > dueEnd {
+        if let end, comparisonDate >= end {
             return false
         }
         return true
