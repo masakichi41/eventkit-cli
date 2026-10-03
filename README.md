@@ -16,28 +16,27 @@ AI エージェント（OpenClaw 等）から `exec` で呼び出されること
 
 ## インストール
 
-OpenClaw から使えるようにするまでの 4 ステップ。
+### 1. バイナリの導入
 
-### 1. ビルド
+Homebrew（推奨。署名・notarization 済みの universal binary が入る）:
+
+```bash
+brew install masakichi41/tap/eventkit-cli
+eventkit --version
+```
+
+またはソースからビルド:
 
 ```bash
 git clone https://github.com/masakichi41/eventkit-cli.git
 cd eventkit-cli
 swift build -c release
-```
-
-ビルド成果物は `.build/release/eventkit`。
-
-### 2. パスを通す
-
-```bash
 cp .build/release/eventkit /usr/local/bin/eventkit
-eventkit --help
 ```
 
-`/usr/local/bin` 以外でも、`PATH` が通っているディレクトリならどこでもよい。
+`/usr/local/bin` 以外でも、`PATH` が通っているディレクトリならどこでもよい。ソースビルドで `install-skill` を使う場合は、リソースバンドル `.build/release/eventkit-cli_EventKitCLI.bundle` もバイナリと同じディレクトリに置くこと（Homebrew 経由なら自動で配置される）。
 
-### 3. TCC (Calendars / Reminders) 権限を付与
+### 2. TCC (Calendars / Reminders) 権限を付与
 
 eventkit は EventKit フレームワーク経由で Calendar / Reminders に触るため macOS の TCC 許可が要る。
 用途説明キー (`NSCalendarsFullAccessUsageDescription` / `NSRemindersFullAccessUsageDescription`) は実行バイナリの Info.plist に埋め込み済み。
@@ -51,7 +50,7 @@ eventkit reminder-list list # → Reminders 許可ダイアログ
 
 拒否してしまった / ダイアログが出なかったときは、System Settings → Privacy & Security → Calendars / Reminders で `eventkit`（または親プロセスの Terminal / OpenClaw）のトグルを ON にする。許可されていない状態で実行すると `PERMISSION_DENIED` (exit 3) が返る。
 
-### 4. エージェントに Skill を登録
+### 3. エージェントに Skill を登録
 
 OpenClaw 向け:
 
@@ -96,7 +95,7 @@ Skill 本体（`SKILL.md`）は `Sources/EventKitCLI/Skills/<runtime>/SKILL.md` 
 
 ## OpenClaw からの使い方
 
-Skill 登録 (Step 4) 後は、OpenClaw に普段どおり日本語または英語で話しかけるだけでよい。
+Skill 登録 (Step 3) 後は、OpenClaw に普段どおり日本語または英語で話しかけるだけでよい。
 Skill の `description` が依頼内容を検出し、本文に書かれたフローに従って `eventkit` を呼び出す。
 
 例（左がユーザー発話、右が Skill が起動するコマンド）:

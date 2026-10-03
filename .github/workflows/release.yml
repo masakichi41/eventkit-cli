@@ -1,0 +1,136 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build universal binary
+        run: swift build -c release --arch arm64 --arch x86_64
+
+      - name: Verify version matches tag
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          BUILT="$(.build/apple/Products/Release/eventkit --version)"
+          if [ "$BUILT" != "$VERSION" ]; then
+            echo "Root.swift version ($BUILT) does not match tag ($VERSION)" >&2
+            exit 1
+          fi
+
+      - name: Import signing certificate
+        env:
+          CERT_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Sign
+        run: |
+          codesign --force --options runtime --timestamp \
+            --sign "Developer ID Application" \
+            .build/apple/Products/Release/eventkit
+
+      - name: Package
+        id: package
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          BIN=.build/apple/Products/Release
+          mkdir dist
+          cp "$BIN/eventkit" LICENSE README.md dist/
+          cp -R "$BIN/eventkit-cli_EventKitCLI.bundle" dist/
+          (cd dist && zip -r "../eventkit-cli-$VERSION.zip" \
+            eventkit eventkit-cli_EventKitCLI.bundle LICENSE README.md)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(shasum -a 256 "eventkit-cli-$VERSION.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Notarize
+        env:
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          echo "$NOTARY_KEY_P8" > "$RUNNER_TEMP/key.p8"
+          xcrun notarytool submit eventkit-cli-*.zip \
+            --key "$RUNNER_TEMP/key.p8" \
+            --key-id "$NOTARY_KEY_ID" \
+            --issuer "$NOTARY_ISSUER_ID" \
+            --wait
+          rm "$RUNNER_TEMP/key.p8"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" eventkit-cli-*.zip \
+            --title "$GITHUB_REF_NAME" --generate-notes
+
+      - name: Update tap formula
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+          VERSION: ${{ steps.package.outputs.version }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+        run: |
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/masakichi41/homebrew-tap.git" tap
+          mkdir -p tap/Formula
+          cat > tap/Formula/eventkit-cli.rb <<EOF
+          class EventkitCli < Formula
+            desc "JSON-only CLI for Apple Reminders and Calendar, built for AI agents"
+            homepage "https://github.com/masakichi41/eventkit-cli"
+            url "https://github.com/masakichi41/eventkit-cli/releases/download/v${VERSION}/eventkit-cli-${VERSION}.zip"
+            sha256 "${SHA256}"
+            license "MIT"
+
+            depends_on macos: :ventura
+
+            livecheck do
+              url :stable
+              strategy :github_latest
+            end
+
+            def install
+              libexec.install "eventkit", "eventkit-cli_EventKitCLI.bundle"
+              bin.install_symlink libexec/"eventkit"
+            end
+
+            def caveats
+              <<~S
+                eventkit requires the Calendars / Reminders permission. Trigger the
+                dialogs once with:
+                  eventkit calendar list
+                  eventkit reminder-list list
+                If denied, enable them in System Settings > Privacy & Security.
+
+                To register the bundled agent skill:
+                  eventkit install-skill claude-code   # Claude Code (global)
+                  eventkit install-skill openclaw      # OpenClaw
+              S
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{bin}/eventkit --version")
+            end
+          end
+          EOF
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Formula/eventkit-cli.rb
+          git commit -m "eventkit-cli ${VERSION}"
+          git push
