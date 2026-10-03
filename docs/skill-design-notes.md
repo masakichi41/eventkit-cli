@@ -1,7 +1,8 @@
 # SKILL.md 設計ノート
 
 このドキュメントは、EventKit CLI を OpenClaw Skill として公開する際の設計指針をまとめる。
-実際の `SKILL.md` は Step 8 で作成する。
+
+> **注: 初期（MVP 前）の設計ノート**。実際の Skill は [`skills/eventkit-cli/SKILL.md`](../skills/eventkit-cli/SKILL.md)（と `references/`）で、Claude Code / OpenClaw 共通の 1 本として運用している（[ADR 0005](decisions/0005-skill-distribution-via-repository.md)）。その後の機能追加（`listTitle` / `calendarTitle` による名前指定、`agenda`、相対日付トークン、エラーの `hint` など）で、以下のうち「デフォルト挙動の明記」と「エラー時の対処パターン」は古くなっている。現行の内容は Skill 本体と `docs/cli-spec.md` を正とする。
 
 ## 推奨ワークフロー
 
@@ -29,8 +30,8 @@ AI には以下のパターンを推奨する:
 SKILL.md には以下のデフォルト挙動を明記する:
 
 - `reminder list` はデフォルトで未完了 (`open`) のみ返す
-- `reminder create` の `listId` は必須。事前に `reminder-list list` で取得する
-- `event create` の `calendarId` は必須。事前に `calendar list` で取得する
+- `reminder create` の `listId` は必須。事前に `reminder-list list` で取得する（※現在は `listTitle` による名前指定もでき、discovery は不要）
+- `event create` の `calendarId` は必須。事前に `calendar list` で取得する（※現在は `calendarTitle` による名前指定もでき、discovery は不要）
 - `--limit` のデフォルトは 10（`reminder list` と `event list` のみ。`reminder-list list` / `calendar list` は全件返却）
 
 ## エラー時の対処パターン
@@ -43,6 +44,8 @@ SKILL.md には以下のデフォルト挙動を明記する:
 | `JSON_INPUT_INVALID` | JSON の構文エラーまたはスキーマ不一致。入力を修正して再送 |
 | `SAVE_FAILED` | EventKit の保存に失敗。リトライしても解決しない場合はユーザーに報告 |
 | `SOURCE_NOT_WRITABLE` | 読み取り専用のソースに書き込もうとした。`--writable-only` で書き込み可能な list/calendar を確認 |
+
+※ 現行のエラーコード一覧（`DATE_RANGE_INVALID` / `UNSUPPORTED_FEATURE` / `IO_FAILED` / `ALREADY_EXISTS` / `INTERNAL_ERROR` を含む）と、`PERMISSION_DENIED` の `details.status` に応じた対処は [`skills/eventkit-cli/references/errors.md`](../skills/eventkit-cli/references/errors.md) を参照。
 
 ## calendarItemIdentifier の安定性に関する注意
 

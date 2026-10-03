@@ -1,5 +1,7 @@
 # Skill Install 実装計画
 
+> **注: この計画で実装した `eventkit install-skill` は廃止した**（2026-10-03、[ADR 0005](decisions/0005-skill-distribution-via-repository.md)）。コマンド、リソースバンドル、`Sources/EventKitCLI/Skills/` は削除済みで、Skill は `skills/eventkit-cli/SKILL.md` の 1 本をリポジトリから配布している（Claude Code の plugin marketplace / `npx skills add` / OpenClaw）。また、下記の frontmatter スキーマの `os: ["macos"]` は誤りで、OpenClaw が受け付ける値は `darwin` / `linux` / `win32`。トップレベルの `version` / `emoji` も OpenClaw には読まれない。以下は当時の計画の記録として残す。
+
 ## 前提
 
 - 対象: OpenClaw から `eventkit` CLI を利用するための Skill 同梱と、ワンコマンド設置機能
