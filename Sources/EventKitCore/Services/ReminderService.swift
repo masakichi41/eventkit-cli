@@ -430,7 +430,10 @@ public struct ReminderService {
         try await withCheckedThrowingContinuation { continuation in
             store.fetchReminders(matching: predicate) { reminders in
                 if let reminders {
-                    continuation.resume(returning: reminders)
+                    // EKReminder is not Sendable. The array is handed off from
+                    // EventKit's callback queue and never touched there again.
+                    nonisolated(unsafe) let fetched = reminders
+                    continuation.resume(returning: fetched)
                 } else {
                     continuation.resume(throwing: AppError.internalError(message: "Failed to fetch reminders"))
                 }

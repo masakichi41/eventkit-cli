@@ -133,7 +133,9 @@ public struct EventDateRange: Equatable {
 }
 
 public enum DateParsing {
-    private static let localISOFormatter: ISO8601DateFormatter = {
+    // ISO8601DateFormatter is thread-safe for formatting/parsing once configured,
+    // but is not marked Sendable, so opt out of the global-state check.
+    nonisolated(unsafe) private static let localISOFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withDashSeparatorInDate, .withColonSeparatorInTime, .withColonSeparatorInTimeZone]
         formatter.timeZone = .autoupdatingCurrent

@@ -7,8 +7,8 @@ import Foundation
 /// existing string-map contract, values may now be either a single string or an
 /// array of strings. String-only dictionaries encode identically to before, so
 /// existing call sites and their serialized output are unchanged.
-public struct ErrorDetails: Encodable, Equatable, ExpressibleByDictionaryLiteral {
-    public enum DetailValue: Encodable, Equatable {
+public struct ErrorDetails: Encodable, Equatable, Sendable, ExpressibleByDictionaryLiteral {
+    public enum DetailValue: Encodable, Equatable, Sendable {
         case string(String)
         case stringArray([String])
 
