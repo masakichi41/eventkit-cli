@@ -47,28 +47,45 @@ public struct EventService {
     /// - `.warn`: the new event is still created and a warning is attached.
     /// - `.skip`: nothing is created and the existing event is returned with
     ///   `skipped == true`.
+    ///
+    /// With a `dedupeKey`, the title / start / end rule is replaced: a duplicate
+    /// is an event in any calendar, starting within a year of the new start,
+    /// whose notes contain the key as a token. The key is written into the new
+    /// event's notes.
     public func create(
         input: EventCreateInput,
-        ifDuplicate policy: DuplicatePolicy
+        ifDuplicate policy: DuplicatePolicy,
+        dedupeKey rawDedupeKey: String? = nil
     ) throws -> CreateResult<EventDetailDTO> {
         let calendar = try resolveEventCalendarForWrite(id: input.calendarId, title: input.calendarTitle)
         let range = try DateParsing.parseEventRangeAllowingRelative(start: input.start, end: input.end)
+        let dedupeKey = try rawDedupeKey.map(DedupeKey.validate)
 
-        if let existing = findDuplicate(title: input.title, range: range, in: calendar) {
+        let existing: EKEvent?
+        let message: String
+        if let dedupeKey {
+            existing = findDuplicate(dedupeKey: dedupeKey, near: range.startDate)
+            message = "An event with the same dedupe key already exists."
+        } else {
+            existing = findDuplicate(title: input.title, range: range, in: calendar)
+            message = "An event with the same title and start/end already exists in this calendar."
+        }
+
+        if let existing {
             let warning = Warning(
                 code: duplicateSuspectedCode,
                 duplicateOf: existing.calendarItemIdentifier,
-                message: "An event with the same title and start/end already exists in this calendar."
+                message: message
             )
             if policy == .skip {
                 return CreateResult(item: EventDetailDTO(event: existing), warning: warning, skipped: true)
             }
-            let event = try buildEvent(input: input, calendar: calendar, range: range)
+            let event = try buildEvent(input: input, calendar: calendar, range: range, dedupeKey: dedupeKey)
             try save(event, span: .thisEvent)
             return CreateResult(item: EventDetailDTO(event: event), warning: warning, skipped: false)
         }
 
-        let event = try buildEvent(input: input, calendar: calendar, range: range)
+        let event = try buildEvent(input: input, calendar: calendar, range: range, dedupeKey: dedupeKey)
         try save(event, span: .thisEvent)
         return CreateResult(item: EventDetailDTO(event: event))
     }
@@ -93,7 +110,22 @@ public struct EventService {
         }
     }
 
-    private func buildEvent(input: EventCreateInput, calendar: EKCalendar, range: EventDateRange) throws -> EKEvent {
+    /// Returns the first event in any calendar, starting within ±1 year of
+    /// `start`, whose notes carry `dedupeKey`. EventKit caps an event predicate
+    /// at four years, and a source item rarely moves by more than a year.
+    private func findDuplicate(dedupeKey: String, near start: Date) -> EKEvent? {
+        let windowStart = start.addingTimeInterval(-365 * 86_400)
+        let windowEnd = start.addingTimeInterval(365 * 86_400)
+        let predicate = store.predicateForEvents(withStart: windowStart, end: windowEnd, calendars: nil)
+        return store.events(matching: predicate).first { DedupeKey.notes($0.notes, contain: dedupeKey) }
+    }
+
+    private func buildEvent(
+        input: EventCreateInput,
+        calendar: EKCalendar,
+        range: EventDateRange,
+        dedupeKey: String? = nil
+    ) throws -> EKEvent {
         let event = EKEvent(eventStore: store)
         event.calendar = calendar
         event.title = input.title
@@ -101,7 +133,7 @@ public struct EventService {
         event.endDate = range.endDate
         event.isAllDay = range.allDay
         event.location = input.location
-        event.notes = input.notes
+        event.notes = dedupeKey.map { DedupeKey.appending($0, to: input.notes) } ?? input.notes
         event.url = try ServiceSupport.parseURL(input.url, fieldName: "url")
 
         if let structured = input.structuredLocation {
@@ -109,7 +141,7 @@ public struct EventService {
         }
 
         if let alarmInputs = input.alarms {
-            AlarmHelpers.applyRelativeAlarms(alarmInputs, to: event)
+            AlarmHelpers.replaceTimeAlarms(with: try AlarmHelpers.makeAlarms(alarmInputs), on: event)
         }
 
         return event
@@ -183,11 +215,7 @@ public struct EventService {
         event.isAllDay = range.allDay
 
         if let alarms = patch.alarms {
-            if alarms.isNull {
-                AlarmHelpers.clearRelativeAlarms(on: event)
-            } else if let inputs = alarms.value {
-                AlarmHelpers.applyRelativeAlarms(inputs, to: event)
-            }
+            AlarmHelpers.replaceTimeAlarms(with: try AlarmHelpers.makeAlarms(alarms.value ?? []), on: event)
         }
 
         let ekSpan = try parseSpan(span, recurring: isRecurring(event))

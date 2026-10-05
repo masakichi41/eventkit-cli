@@ -33,7 +33,8 @@ public struct EventUpdateCommand: AsyncParsableCommand {
           calendarId          Set to move the event to another calendar.
           calendarTitle       Same, but by writable calendar name (case-insensitive exact match).
                               Mutually exclusive with calendarId.
-          alarms              Array of {"offsetMinutes": -15}; replaces all alarms, null clears them.
+          alarms              Array of {"offsetMinutes": -15} / {"absoluteDate": "..."}; replaces all
+                              time alarms, [] or null clears them.
           structuredLocation  value replaces it, null removes it (radius optional).
 
         Recurring events: --occurrence-date is required to pick the occurrence. The default

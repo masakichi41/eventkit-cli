@@ -45,6 +45,22 @@ eventkit reminder create --input-json '{"title": "牛乳を買う", "listTitle":
 - バッチでは重複チェックをしない。既に同じものが無いか気になるときは、先に `reminder list --query` で確かめる
 - 保存の途中で失敗したときは `SAVE_FAILED` の `details.createdIds` に作成済みの ID が入る。残りだけを作り直す
 
+出典のある締切の取り込み(ポータルの課題、メールに書かれた締切など):
+
+```bash
+eventkit reminder create --if-duplicate skip --dedupe-key src:portal-12345 --input-json '{
+  "title": "統計学 第3回レポート",
+  "listTitle": "大学",
+  "dueDate": "2026-05-15T23:59:00+09:00",
+  "notes": "https://portal.example.ac.jp/assignments/12345",
+  "alarms": [{"offsetMinutes": -1440}, {"offsetMinutes": -180}]
+}'
+```
+
+- 同じキーの open なリマインダーがどのリストにあっても、作らずに既存を返す(`"skipped": true`)。タイトルや締切が変わっていても一致する
+- 締切が変わっていたら、返ってきた `item.id` に対して `reminder update` で `dueDate` を直す。相対アラームは新しい期限に追従する
+- キーは 1 件ずつの作成でだけ使える(バッチ `items` とは併用できない)
+
 ## 2. 予定を入れる
 
 ユーザー: 「明日 14 時に田中さんと打ち合わせ」
@@ -78,7 +94,7 @@ eventkit event create --input-json '{
 eventkit event create --if-duplicate skip --input-json '{...前回と同じ内容...}'
 ```
 
-## 3. 通知付きの会議
+## 3. 通知(アラーム)
 
 ユーザー: 「会議の 15 分前に通知」「直前と 1 時間前にアラーム」
 
@@ -92,7 +108,40 @@ eventkit event create --if-duplicate skip --input-json '{...前回と同じ内�
 }
 ```
 
-`offsetMinutes` は負の値で「N 分前」。リマインダーの時刻通知は未対応なので、「○分前に通知してほしい」タスクは `event` として提案する。
+`offsetMinutes` は負の値で「N 分前」。
+
+リマインダーにも同じ形で付けられる。`offsetMinutes` は `dueDate` 基準なので、**`dueDate` を時刻付きにする**:
+
+```json
+{
+  "title": "レポート提出",
+  "listTitle": "大学",
+  "dueDate": "2026-05-15T23:59:00+09:00",
+  "alarms": [{"offsetMinutes": -1440}, {"offsetMinutes": -180}]
+}
+```
+
+決まった時刻に通知したいときは `absoluteDate`。date-only の期限とも組み合わせられる:
+
+ユーザー: 「明日の持ち物、前日の 21 時に通知して」
+
+```json
+{
+  "title": "体操服を持っていく",
+  "listTitle": "リマインダー",
+  "dueDate": "2026-05-15",
+  "alarms": [{"absoluteDate": "2026-05-14T21:00:00+09:00"}]
+}
+```
+
+アラームだけを変える・消す:
+
+```bash
+eventkit reminder update --id <ID> --input-json '{"alarms": [{"offsetMinutes": -60}]}'
+eventkit reminder update --id <ID> --input-json '{"alarms": null}'
+```
+
+date-only の `dueDate` に `offsetMinutes` を付けると `INVALID_ARGUMENT` になる。`hint` に従って期限を時刻付きにするか、`absoluteDate` に切り替える。
 
 ## 4. 場所付きの予定
 

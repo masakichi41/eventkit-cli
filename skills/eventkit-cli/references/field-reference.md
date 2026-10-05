@@ -18,7 +18,7 @@
 | `+Nd` / `-Nd` | 現在時刻 ± N×24 時間 | 今日から N 日後 / 前の日付 |
 | `+Nh` / `-Nh` | 現在時刻 ± N 時間 | 使えない(`INVALID_ARGUMENT`) |
 
-- 時刻の文脈: `event list` / `event find-free-slots` の `--start` / `--end`、`reminder list` の `--due-start` / `--due-end`
+- 時刻の文脈: `event list` / `event find-free-slots` の `--start` / `--end`、`reminder list` の `--due-start` / `--due-end`、アラームの `absoluteDate`
 - date-only の文脈: reminder の `dueDate`(相対トークンは常に date-only の期限になる)、終日イベントの `start` / `end`
 - `+Nd` は時刻の文脈では日境界にならない。`--start today --end +7d` の終端は「7×24 時間後の現在時刻」。日境界で区切るなら `today` / `tomorrow` か 00:00 の ISO 8601 を使う
 - 負のトークンは `--start -30d` でも `--start=-30d` でも渡せる
@@ -56,7 +56,24 @@
   - reminder: 同じリスト内の open で、title(前後空白と大文字小文字を無視)と `dueDate` が同じ
   - event: 同じカレンダーで、title と `start` / `end` が同じ
 - `--if-duplicate skip` を付けると、重複があれば作成せず既存アイテムを `"skipped": true` 付きで返す(exit 0)。**結果不明のままやり直すときはこれを付ける**
-- reminder のバッチ作成(`items`)では重複チェックをしない。`--if-duplicate skip` とバッチの併用は `INVALID_ARGUMENT`
+- reminder のバッチ作成(`items`)では重複チェックをしない。`--if-duplicate skip` / `--dedupe-key` とバッチの併用は `INVALID_ARGUMENT`
+
+### 出典キー(`--dedupe-key`)
+
+ポータルの課題やメールなど、出典の ID で同一性を決めたいときに使う。
+
+```bash
+eventkit reminder create --if-duplicate skip --dedupe-key src:portal-12345 --input-json '{...}'
+```
+
+- 重複の判定が「title + 期限(event は start / end)」から「`notes` にキーを持つか」に切り替わる。タイトルの表記ゆれや締切の変更があっても同じものとみなす
+  - reminder: **すべてのリスト**の open なリマインダーが対象
+  - event: **すべてのカレンダー**で、新しい `start` の前後 1 年以内に始まるイベントが対象
+- キーは `notes` 中の空白区切りのトークンとして完全一致(大文字小文字を区別)で探す。`src:portal-1` は `src:portal-12` に一致しない
+- 作成するアイテムの `notes` にはキーが自動で追記される(`notes` に既にあれば追記しない)。`tags` はその後ろに付く
+- キーに空白と `#` は使えない(`INVALID_ARGUMENT`)。`src:<出典>-<ID>` のような形を推奨
+- `update` で `notes` を書き換えるときは、キーの行を残す。消すと次回の取り込みで重複を検出できない
+- キーで既存のものを探すだけなら `reminder list --query src:portal-12345 --status all`
 
 ## update の挙動
 
@@ -77,8 +94,25 @@
 | `priority` | `"none"` / `"low"` / `"medium"` / `"high"` |
 | `tags` | `["shopping", "home"]`。`notes` 末尾に `#shopping #home` として保存される。update で `[]` か `null` を渡すと全削除 |
 | `location` | geofence。`{"title", "latitude", "longitude", "radius", "proximity": "enter" \| "leave"}`。`proximity` は必須。update で `null` を渡すと削除 |
+| `alarms` | 時刻の通知。下の「アラーム」を参照 |
 
 `reminder list --tag shopping --tag home` は AND マッチ。`#` は付けない。
+
+## アラーム
+
+reminder と event の `alarms` は同じ形をとる。各要素は次のどちらか一方だけを持つ(両方・どちらも無しは `INVALID_ARGUMENT`、`details.field` は `alarms[N]`)。
+
+| 形 | 意味 |
+|---|---|
+| `{"offsetMinutes": -180}` | 相対。event は `start`、reminder は `dueDate` から N 分。負の値が「N 分前」 |
+| `{"absoluteDate": "2026-05-14T21:00:00+09:00"}` | 絶対時刻。オフセット付き ISO 8601。時刻の文脈の相対トークン(`+2h` など)も使える |
+
+- reminder の `offsetMinutes` には**時刻付きの `dueDate` が必要**。date-only や期限なしだと `INVALID_ARGUMENT`(`details.field: "alarms"`)。date-only の期限で通知したいときは `absoluteDate` を使う
+- 相対アラームは期限に追従する。`dueDate` を変えると通知時刻も動く。`absoluteDate` は動かない
+- update で `dueDate` を date-only か `null` にするとき、相対アラームが残っていると `INVALID_ARGUMENT`。`"alarms": null` も一緒に渡すか、`absoluteDate` に置き換える
+- update の `alarms` は時刻のアラームを全置換する。`[]` か `null` で全削除。reminder の geofence(`location`)には影響しない
+- Reminders アプリで期限時刻を付けたリマインダーは、期限ちょうどの通知を `absoluteDate` のアラームとして持っている。`alarms` を渡すとこれも置き換わる
+- 出力の `alarms` の並び順は入力順とは限らない
 
 ## Event のフィールド
 
@@ -90,7 +124,7 @@
 | `notes` / `url` | 自由テキスト / URL |
 | `location` | 文字列。Apple Calendar に自由テキストで表示される |
 | `structuredLocation` | `{"title", "latitude", "longitude", "radius"?}`。地図表示される。update で `null` を渡すと削除 |
-| `alarms` | `[{"offsetMinutes": -15}]`。負の値が「N 分前」。update で `[]` か `null` を渡すと全削除 |
+| `alarms` | `[{"offsetMinutes": -15}]` / `[{"absoluteDate": "..."}]`。上の「アラーム」を参照 |
 
 繰り返しルール(`recurrence`)は読み取りのみ。
 

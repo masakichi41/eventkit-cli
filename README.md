@@ -195,7 +195,7 @@ eventkit event create --input-json '{
 
 ### サポートする拡張機能
 
-- イベントの **アラーム書き込み**（相対オフセット、例: `[{"offsetMinutes": -15}]`）
+- イベントとリマインダーの **アラーム書き込み**（相対オフセット `[{"offsetMinutes": -15}]` / 絶対時刻 `[{"absoluteDate": "..."}]`。リマインダーの相対は時刻付きの `dueDate` 基準）
 - イベントの **structuredLocation 書き込み**（緯度経度付きで地図表示）
 - イベントの **`--span this|future` フラグ**（繰り返しイベントの単一/以降のオカレンス変更）
 - リマインダーの **タグ**（`notes` 内の `#xxx` 形式の疑似タグ、`reminder list --tag` フィルタ対応）
@@ -209,13 +209,12 @@ eventkit event create --input-json '{
 - **名前による対象指定**: `create` / `update` の `listTitle` / `calendarTitle`、`list` フィルタの `--list-title` / `--calendar-title`（ID discovery 往復を省略）
 - **バッチ作成**: `reminder create` の `items`（1〜50 件、検証先行・1 件でも不正なら何も作成しない）
 - **複数 ID 完了**: `reminder complete` / `uncomplete` の複数 `--id`
-- **重複ガード**: `reminder create` / `event create` の `--if-duplicate <warn|skip>`
+- **重複ガード**: `reminder create` / `event create` の `--if-duplicate <warn|skip>`。`--dedupe-key src:<出典ID>` で出典キーによる判定に切り替えられる（タイトルや期限が変わっても同じ出典を二重に作らない）
 - **自己回復しやすいエラー**: エラー応答に復旧手順の `hint`、名前解決失敗時の候補 ID などを付与
 
 ### 非対応（仕様上の決定事項）
 
 - リマインダーの繰り返しルールの作成・変更
-- リマインダーの時刻ベースアラーム（EventKit 側の挙動が不安定なため）
 - イベントの繰り返しルールの書き込み（読み取りのみ対応）
 - サブタスク、attendees の管理（EventKit 公開 API でのサポートが不十分）
 

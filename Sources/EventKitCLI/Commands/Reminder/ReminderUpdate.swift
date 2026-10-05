@@ -23,6 +23,7 @@ public struct ReminderUpdateCommand: AsyncParsableCommand {
             "url": null,
             "listId": "NEW_LIST_ID",
             "tags": ["shopping"],
+            "alarms": [{"offsetMinutes": -180}],
             "location": null
           }
 
@@ -34,6 +35,8 @@ public struct ReminderUpdateCommand: AsyncParsableCommand {
           listTitle  Same, but by writable list name (case-insensitive exact match).
                      Mutually exclusive with listId.
           tags       Replaces all tags; [] or null clears them.
+          alarms     Array of {"offsetMinutes": -180} / {"absoluteDate": "..."}; replaces all time
+                     alarms, [] or null clears them. offsetMinutes needs a timed dueDate.
           location   Geofence; value replaces it, null removes it. proximity is "enter" or "leave".
         """
     )

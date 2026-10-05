@@ -69,10 +69,7 @@ public struct EventDetailDTO: Codable, Equatable {
         let rules = event.recurrenceRules?.map(RecurrenceRuleDTO.init(rule:))
         self.recurrenceRules = (rules?.isEmpty ?? true) ? nil : rules
 
-        let filteredAlarms = event.alarms?
-            .filter { $0.absoluteDate == nil && $0.structuredLocation == nil }
-            .map(AlarmDTO.init(alarm:))
-        self.alarms = (filteredAlarms?.isEmpty ?? true) ? nil : filteredAlarms
+        self.alarms = AlarmDTO.timeAlarms(of: event)
 
         self.structuredLocation = event.structuredLocation.map { StructuredLocationDTO(location: $0) }
 

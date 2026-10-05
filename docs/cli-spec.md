@@ -93,8 +93,8 @@ AI は原則として次の流れで利用する。
 
 - `hint`: 省略可。AI エージェントがそのまま実行できる復旧手順の文。**全エラーに付くわけではない**。`PERMISSION_DENIED` / `NOT_FOUND` / `SOURCE_NOT_WRITABLE` / `DATE_RANGE_INVALID` / `SAVE_FAILED` / `JSON_INPUT_INVALID` はコードごとの既定 hint を持ち、状況が分かる場合はより具体的な文に差し替わる（例: `NOT_FOUND` は「ID が失効した可能性があるので list で取り直す」、`SOURCE_NOT_WRITABLE` は「`--writable-only` で書き込み可能な対象を選ぶ」）。`INVALID_ARGUMENT` / `IO_FAILED` / `ALREADY_EXISTS` / `INTERNAL_ERROR` は既定 hint を持たず、呼び出し箇所が hint を付けた場合のみ出る（引数の parse エラー、名前解決の失敗、`--input-file` の読み込み失敗など）
 - `details`: 省略可。各値は文字列または文字列配列。状況別に次のキーが入る:
-  - `field`: JSON 入力の問題フィールド名（ドット区切り。配列は `alarms[0].offsetMinutes` 形式。バッチ入力では `items[2].title` のように位置を含む）。JSON デコードエラー（型違い・必須欠落・null 不可）と `update` の `"title": null` で付く。`priority` / `location.proximity` の不正値は `INVALID_ARGUMENT` になり、`field` は付かない
-  - `option`: 引数エラーの対象オプション（例: `--id`、`--if-duplicate`、`--limit`）
+  - `field`: JSON 入力の問題フィールド名（ドット区切り。配列は `alarms[0].offsetMinutes` 形式。バッチ入力では `items[2].title` のように位置を含む）。JSON デコードエラー（型違い・必須欠落・null 不可）と `update` の `"title": null`、`alarms` の検証エラー（`alarms[N]`: `offsetMinutes` / `absoluteDate` の指定誤り、`alarms`: reminder の相対アラームに時刻付きの期限が無い）で付く。`priority` / `location.proximity` の不正値は `INVALID_ARGUMENT` になり、`field` は付かない
+  - `option`: 引数エラーの対象オプション（例: `--id`、`--if-duplicate`、`--limit`、`--dedupe-key`）
   - `argument`: 未知のサブコマンドや余分な位置引数（`Unexpected argument 'x'` の `x`）
   - `candidateIds` / `candidateTitles`: 名前解決（`listTitle` / `calendarTitle` / `--list-title` / `--calendar-title`）や ID フィルタ（`--list-id` / `--calendar-id`）の失敗時の候補。並行する 2 配列で、同じ index が対応する
   - `missingIds`: 複数 ID 操作（`reminder complete` / `uncomplete` の複数 `--id`）や ID フィルタで見つからなかった ID
@@ -245,13 +245,26 @@ ID による指定も用途ごとに検証する:
 
 - reminder: 同一リスト内の **open** で、同一 `title`（trim + 大文字小文字無視）かつ同一 `dueDate`（両方 nil も一致とみなす。date-only と datetime は別物として扱う）
 - event: 同一カレンダーで、同一 `title`、かつ同一 `start` / `end`
+- `--dedupe-key <key>` を指定した場合は上の判定を使わず、`notes` にキーを持つものを重複とみなす（下記「出典キー」）
 
 挙動:
 
 - `warn`: 通常どおり作成し、応答に `"warning": {"code": "DUPLICATE_SUSPECTED", "duplicateOf": "<既存ID>", "message": "..."}` を付与する
 - `skip`: 作成せず既存アイテムを `item` として返し、`"skipped": true` と上記 `warning` を付与する。終了コードは 0
 - 重複が無い場合の応答は従来とバイト単位で同一（`warning` / `skipped` は出ない）
-- バッチ作成（`items`）では重複チェックをしない（`warning` も付かない）。バッチとの併用で `skip` を指定すると `INVALID_ARGUMENT`
+- バッチ作成（`items`）では重複チェックをしない（`warning` も付かない）。バッチとの併用で `skip` または `--dedupe-key` を指定すると `INVALID_ARGUMENT`
+
+#### 出典キー（`--dedupe-key`）
+
+`reminder create` / `event create` は `--dedupe-key <key>` を受け付ける。外部の課題やメールなど、出典の ID で同一性を決めたいときに使う（例: `src:portal-12345`）。タイトルの表記ゆれや締切の変更があっても、同じ出典を二重に登録しない。
+
+- 判定対象:
+  - reminder: すべてのリマインダーリストの **open** なリマインダー
+  - event: すべてのカレンダーで、新しい `start` の前後 365 日以内に始まるイベント（EventKit の述語は 4 年が上限のため範囲を区切る）
+- 一致条件: `notes` を空白で区切ったトークンのいずれかがキーと完全一致（大文字小文字を区別）
+- 作成時は `notes` の末尾にキーを段落として追記する（既に含まれていれば追記しない）。reminder の `tags` はその後ろに付く
+- キーは前後の空白を除いたうえで、空・空白を含む・`#` を含むものを `INVALID_ARGUMENT`（`details.option: "--dedupe-key"`）にする
+- `warning.message` はキーによる一致であることを示す文言になる。`warn` / `skip` の挙動は通常の重複ガードと同じ
 
 ## コマンド一覧
 
@@ -372,7 +385,8 @@ eventkit agenda
 
 - 未完了なので `completedAt` が、URL が無いので `url` が省略されている（値の無いフィールドはキーごと省略される）
 - `tags` は `notes` 内の `#xxx` トークンをパースした結果。EventKit 公開 API にタグは存在しないため、`notes` 末尾の `#shopping #home` 形式で永続化している。Apple Reminders アプリの「本物のタグ」とは連動しない
-- `location` は位置ベースのリマインダー（geofence）が設定されている場合のみ返る。時刻アラームは書き込み対象外のため、`alarms` フィールドは読み取り時のみ
+- `location` は位置ベースのリマインダー（geofence）が設定されている場合のみ返る
+- `alarms` は時刻のアラームがある場合のみ返る。各要素は `{"offsetMinutes": N}`（`dueDate` 基準の相対）か `{"absoluteDate": "<ISO 8601>"}`（絶対時刻）のどちらか。geofence のアラームは `location` 側に出て、`alarms` には含めない。Reminders アプリで期限時刻を付けたリマインダーは、期限ちょうどの通知を `absoluteDate` のアラームとして持つ。並び順は保証しない
 
 ### `eventkit reminder create`
 
@@ -380,6 +394,7 @@ eventkit agenda
 
 - `--input-json '<json>'` または `--input-file <path>` または `--input-stdin`
 - `--if-duplicate <warn|skip>`: 重複（同リスト内 open・同 title・同 dueDate）検出時の挙動。デフォルト `warn`。詳細はグローバル仕様「重複ガード」を参照
+- `--dedupe-key <key>`: 重複の判定を出典キーで行う。詳細はグローバル仕様「出典キー」を参照
 
 入力 JSON:
 
@@ -392,6 +407,7 @@ eventkit agenda
   "priority": "medium",
   "url": "https://example.com",
   "tags": ["shopping", "home"],
+  "alarms": [{"offsetMinutes": -60}, {"absoluteDate": "2026-04-06T21:00:00+09:00"}],
   "location": {
     "title": "スーパー",
     "latitude": 35.6895,
@@ -405,6 +421,7 @@ eventkit agenda
 - `listId` の代わりに `listTitle`（書き込み可能なリスト名・大文字小文字無視の完全一致）も使える。`listId` / `listTitle` は排他で、どちらか一方が必須（グローバル仕様「名前による対象指定」を参照）
 - `tags`: 省略可。指定すると `notes` に `#tag1 #tag2` 形式で付与される。`notes` 内の既存 `#xxx` は先に削除されて置き換わる
 - `location`: 省略可。位置ベースのリマインダー（geofence）を作る。`proximity` は `"enter"` か `"leave"` のいずれかが必須（欠落・不正値は `INVALID_ARGUMENT`。`details.field` は付かない）
+- `alarms`: 省略可。時刻のアラーム。各要素は `offsetMinutes`（`dueDate` 基準の分。負の値が「N 分前」）か `absoluteDate`（オフセット付き ISO 8601、または時刻の文脈の相対トークン）のどちらか一方だけを持つ。両方・どちらも無しは `INVALID_ARGUMENT`（`details.field: "alarms[N]"`）。`offsetMinutes` を含むのに `dueDate` が時刻付きでない（date-only・未指定）場合は `INVALID_ARGUMENT`（`details.field: "alarms"`、`hint` 付き）。相対アラームは EventKit の `relativeOffset` として保存され、Reminders 側で期限からの相対として扱われる（期限を変えると通知時刻も動く）
 - `priority`: `none` / `low` / `medium` / `high`。それ以外は `INVALID_ARGUMENT`（`details.field` は付かない）
 
 リスト名指定での最小入力（discovery 往復が不要）:
@@ -477,6 +494,7 @@ eventkit agenda
   "url": null,
   "listId": "NEW_LIST_ID",
   "tags": ["shopping"],
+  "alarms": [{"offsetMinutes": -180}],
   "location": null
 }
 ```
@@ -486,6 +504,7 @@ eventkit agenda
 - `dueDate`: 相対日付トークン（`today` / `tomorrow` / `yesterday` / `+Nd`）も使える（相対は date-only 期限として解決）
 - `tags`: 省略すると既存タグを保持。`[]` で全タグを削除、`null` で全タグを削除（どちらも同じ結果）。値を渡すと全置換
 - `location`: 省略すると既存の位置アラームを保持。`null` で削除、値を渡すと置換
+- `alarms`: 省略すると既存の時刻アラームを保持。`[]` / `null` で全削除、値を渡すと時刻アラームを全置換（geofence には影響しない）。`alarms` か `dueDate` を指定した update では、適用後に相対アラームが残るのに `dueDate` が時刻付きでなければ `INVALID_ARGUMENT`（例: 相対アラームを持つリマインダーの `dueDate` を date-only にする場合は `"alarms": null` も渡す）。どちらも指定しない update ではこの検査をしない
 - `notes` と `tags` を同時指定した場合、`notes` の本文 + `tags` の末尾付与で再正規化される。`notes` に `#xxx` が混ざっていても、`tags` 側が優先される
 
 返却:
@@ -781,6 +800,7 @@ eventkit agenda
 
 - `--input-json '<json>'` または `--input-file <path>` または `--input-stdin`
 - `--if-duplicate <warn|skip>`: 重複（同カレンダー・同 title・同 start/end）検出時の挙動。デフォルト `warn`。詳細はグローバル仕様「重複ガード」を参照。`event create` はバッチ（`items`）非対応
+- `--dedupe-key <key>`: 重複の判定を出典キーで行う。詳細はグローバル仕様「出典キー」を参照
 
 時間指定イベントの入力 JSON:
 
@@ -808,6 +828,7 @@ eventkit agenda
 - `structuredLocation`: 構造化された位置情報（省略可）。`title` + 緯度経度を指定すると Apple Calendar 上で地図表示される。`radius` は省略可
 - `location` と `structuredLocation` は併用可能（両方指定したら両方保存される）。単純に場所名だけを入れたい場合は `location` のみで十分
 - Zoom / Google Meet リンクは `url` もしくは `notes` 内の URL として保存する。EventKit の `url` フィールドは 1 本のみ
+- `alarms`: 省略可。各要素は `offsetMinutes`（`start` 基準の分。負の値が「N 分前」）か `absoluteDate`（オフセット付き ISO 8601、または時刻の文脈の相対トークン）のどちらか一方だけを持つ。両方・どちらも無しは `INVALID_ARGUMENT`（`details.field: "alarms[N]"`）
 
 終日イベントの入力 JSON:
 
@@ -868,6 +889,7 @@ eventkit agenda
 - `calendarId` の代わりに `calendarTitle`（書き込み可能なカレンダー名・大文字小文字無視の完全一致）でも移動先を指定できる。`calendarId` / `calendarTitle` は排他。どちらも `null` を渡すとエラー（移動先はクリアできない）
 - `start` / `end`: 相対日付トークン（`today` / `tomorrow` / `yesterday` / `+Nd` / `+Nh`）も使える。`null` は `INVALID_ARGUMENT`
 - `structuredLocation`: 未指定で既存保持、`null` で削除、値で置換。`radius` 省略可
+- `alarms`: 未指定で既存保持、`[]` / `null` で全削除、値で時刻アラーム（相対・絶対）を全置換
 - `--span <this|future>`: 繰り返しイベントの場合、デフォルト `this` は指定オカレンスのみ変更（`.thisEvent` span）。`future` を付けると以降のオカレンスも変更される。非繰り返しイベントに `future` を指定しても `this` として扱う（エラーにはならない）。`this` / `future` 以外は `INVALID_ARGUMENT`
 
 返却:
@@ -972,7 +994,8 @@ eventkit agenda
 - reminder の geofence（位置ベースリマインダー、`location` フィールド）
 - event の structured location 書き込み
 - event の `--span this|future` フラグ（update / delete）
-- event の alarms 書き込み（相対オフセット）
+- event の alarms 書き込み（相対オフセット / 絶対時刻）
+- reminder の alarms 書き込み（`dueDate` 基準の相対オフセット / 絶対時刻）
 - free slot 検索（`event find-free-slots`）
 - `agenda` コマンド（対象日のイベント + due / overdue リマインダーをまとめて取得）
 
@@ -986,12 +1009,11 @@ AI 使いやすさ改善 batch（実装済み）:
 - 削除応答の `deletedItem`（reminder / event / reminder-list の delete）
 - 複数 ID の `reminder complete` / `uncomplete`（アトミック解決・重複除去・件数による応答形式）
 - `reminder create` のバッチ作成（`items`、1〜50 件、検証先行）
-- 重複ガード `--if-duplicate <warn|skip>`（`reminder create` / `event create`）
+- 重複ガード `--if-duplicate <warn|skip>`（`reminder create` / `event create`）と出典キー `--dedupe-key`
 
 実装しない（対象外）:
 
 - reminder の recurrence（繰り返しルール）— 利用頻度が低いため未対応。`reminder get` 出力の `recurrenceRules` フィールドは読み取り専用
-- reminder の時刻アラーム — EventKit 側の挙動が不安定で信頼できないため未対応。位置アラーム（上記 geofence）のみサポート
 - event の recurrence 書き込み — UI 面の設計コストが高いため未対応。`event get` 出力の `recurrenceRules` フィールドは読み取り専用
 - reminder のサブタスク — EventKit 公開 API で未サポート
 - イベントの attendees 管理 — EventKit 公開 API で未サポート

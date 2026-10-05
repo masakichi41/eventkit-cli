@@ -10,6 +10,7 @@ public struct ReminderCreateInput: Decodable {
     public let url: String?
     public let tags: [String]?
     public let location: StructuredLocationInput?
+    public let alarms: [AlarmInput]?
 }
 
 /// The decoded form of a `reminder create` request body, which may be either a
@@ -95,6 +96,7 @@ public struct ReminderUpdatePatch: Decodable {
     public let listTitle: Patchable<String>?
     public let tags: Patchable<[String]>?
     public let location: Patchable<StructuredLocationInput>?
+    public let alarms: Patchable<[AlarmInput]>?
 
     private enum CodingKeys: String, CodingKey {
         case title
@@ -106,6 +108,7 @@ public struct ReminderUpdatePatch: Decodable {
         case listTitle
         case tags
         case location
+        case alarms
     }
 
     public init(from decoder: Decoder) throws {
@@ -119,6 +122,7 @@ public struct ReminderUpdatePatch: Decodable {
         self.listTitle = try container.decodePatchableIfPresent(String.self, forKey: .listTitle)
         self.tags = try container.decodePatchableIfPresent([String].self, forKey: .tags)
         self.location = try container.decodePatchableIfPresent(StructuredLocationInput.self, forKey: .location)
+        self.alarms = try container.decodePatchableIfPresent([AlarmInput].self, forKey: .alarms)
     }
 }
 

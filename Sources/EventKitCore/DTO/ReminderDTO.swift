@@ -59,10 +59,7 @@ public struct ReminderDetailDTO: Codable, Equatable {
         let rules = reminder.recurrenceRules?.map(RecurrenceRuleDTO.init(rule:))
         self.recurrenceRules = (rules?.isEmpty ?? true) ? nil : rules
 
-        let filteredAlarms = reminder.alarms?
-            .filter { $0.absoluteDate == nil && $0.structuredLocation == nil }
-            .map(AlarmDTO.init(alarm:))
-        self.alarms = (filteredAlarms?.isEmpty ?? true) ? nil : filteredAlarms
+        self.alarms = AlarmDTO.timeAlarms(of: reminder)
 
         if let locationAlarm = reminder.alarms?.first(where: { $0.structuredLocation != nil }),
            let structured = locationAlarm.structuredLocation {

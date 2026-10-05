@@ -14,8 +14,8 @@ metadata: {"openclaw": {"emoji": "📅", "homepage": "https://github.com/masakic
 
 詳細は次の参照ファイルにある。必要になったときだけ読む。
 
-- [references/recipes.md](references/recipes.md): 用途別の具体例(アラーム、場所、geofence、繰り返しイベント、リスト作成など)
-- [references/field-reference.md](references/field-reference.md): 日時と相対トークン、名前指定、重複ガード、update の挙動、各フィールドと各コマンドのオプション
+- [references/recipes.md](references/recipes.md): 用途別の具体例(アラーム、締切の取り込み、場所、geofence、繰り返しイベント、リスト作成など)
+- [references/field-reference.md](references/field-reference.md): 日時と相対トークン、名前指定、重複ガード(`--dedupe-key` を含む)、update の挙動、各フィールドと各コマンドのオプション
 - [references/errors.md](references/errors.md): エラーコード一覧、`details` のキー、権限エラーとサンドボックスへの対処
 
 ## When to use
@@ -27,6 +27,7 @@ metadata: {"openclaw": {"emoji": "📅", "homepage": "https://github.com/masakic
 | 「明日 14 時に会議」「30 分の打ち合わせ予定」 | `event create` |
 | 「会議の 15 分前に通知」 | `event create` / `update` に `alarms` |
 | 「牛乳買う」「○○リストに追加」「金曜が〆切」 | `reminder create`(期限は `dueDate`) |
+| 「締切の 1 日前と 3 時間前に通知」「前日 21 時に通知」 | `reminder create` / `update` に `alarms` |
 | 「自宅に着いたら○○」 | `reminder create` に `location`(geofence) |
 | 「今日の予定は」「今日やることまとめて」 | `agenda` |
 | 「今週の予定」「○月○日の予定」 | `event list` |
@@ -42,7 +43,6 @@ metadata: {"openclaw": {"emoji": "📅", "homepage": "https://github.com/masakic
 - 人間向けの整形済みテキスト出力が欲しいとき(JSON のみ)
 - イベントの繰り返しルールの作成・変更(読み取りは可)
 - リマインダーの繰り返しルール
-- リマインダーの時刻ベース通知(「30 分前に通知」など)。**代わりに alarm 付きの `event create` を提案する**
 - Apple Reminders アプリの「本物のタグ」との連動(このタグは `notes` 内 `#xxx` の疑似実装)
 - イベントの参加者(attendees)管理、カレンダーの新規作成
 
@@ -131,6 +131,9 @@ eventkit reminder list --due-start today --due-end tomorrow
 # 空き時間(--min-duration は分、既定 30。--calendar-id / --calendar-title は繰り返し指定可)
 eventkit event find-free-slots --start 2026-05-09T14:00:00+09:00 --end 2026-05-09T17:00:00+09:00 --min-duration 60
 
+# 締切の 1 日前と 3 時間前に通知(offsetMinutes は時刻付きの dueDate が必要)
+eventkit reminder create --input-json '{"title": "レポート提出", "listTitle": "大学", "dueDate": "2026-05-15T23:59:00+09:00", "alarms": [{"offsetMinutes": -1440}, {"offsetMinutes": -180}]}'
+
 # 完了(複数 ID 可。1 つでも無効なら何も変わらず details.missingIds が返る)
 eventkit reminder complete --id <ID_1> --id <ID_2>
 
@@ -140,13 +143,14 @@ eventkit event delete --id <EVENT_ID> --occurrence-date <OCC>
 
 結果が分からないまま create をやり直すときは `--if-duplicate skip` を付けて二重作成を防ぐ(単一作成のみ。バッチ `items` とは併用できない)。
 
+ポータルの課題やメールなど出典の ID があるものは、`--dedupe-key src:<出典ID>` も付ける。重複の判定がタイトルと期限ではなくこのキーになるので、タイトルの表記や締切が変わっても二重に作らない。キーは `notes` に自動で書き込まれる(詳細は [references/field-reference.md](references/field-reference.md) の「重複ガード」)。
+
 ## Don't do
 
-- ユーザーの確認なしに `delete` しない
+- ユーザーの確認なしに `delete` しない(確認の要否をホスト側の指示が別に定めているときは、そちらに従う)
 - 対象が曖昧なまま `update` / `delete` しない(先に `list` / `get` で確定する)
 - 古い ID を使い回さない。座標・ID・`sourceId` を推測で作らない
 - `event list` で 1 か月を超える期間を一度に取らない
-- リマインダーに時刻ベースのアラームを付けようとしない(`event` を提案する)
 - 書き込み先を機械的に先頭から選ばない。共有カレンダーに無断で書き込まない
 - `PERMISSION_DENIED` を再試行で解決しようとしない
 - エラーや結果不明を確かめずに同じ入力で create をやり直さない(`--if-duplicate skip` を使う)

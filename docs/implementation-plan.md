@@ -223,5 +223,5 @@ OpenClaw から迷いなく使える状態にする。
 実装しない:
 
 - reminder recurrence — 利用頻度が低いため未対応（決定済み）
-- reminder の時刻アラーム — EventKit 側の挙動が不安定で信頼できないため未対応（決定済み）。位置アラームは実装済み
+- ~~reminder の時刻アラーム~~ — 当初は未対応としたが、実機で動作を確認して実装した（`docs/decisions/0006-reminder-alarms-and-dedupe-key.md`）
 - event recurrence 書き込み — UI 面の設計コストが高いため未対応（決定済み、読み取り DTO のみ対応）

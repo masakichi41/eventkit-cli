@@ -90,32 +90,52 @@ public struct ReminderService {
     /// - `.warn`: the new reminder is still created and a warning is attached.
     /// - `.skip`: nothing is created and the existing reminder is returned with
     ///   `skipped == true`.
+    ///
+    /// With a `dedupeKey`, the title / due-date rule is replaced: a duplicate is
+    /// an open reminder in any list whose notes contain the key as a token, and
+    /// the key is written into the new reminder's notes.
     public func create(
         input: ReminderCreateInput,
-        ifDuplicate policy: DuplicatePolicy
+        ifDuplicate policy: DuplicatePolicy,
+        dedupeKey rawDedupeKey: String? = nil
     ) async throws -> CreateResult<ReminderDetailDTO> {
         let calendar = try resolveReminderCalendarForWrite(id: input.listId, title: input.listTitle)
         let inputDue = try input.dueDate.map { try DateParsing.parseReminderDueDateAllowingRelative($0) }
+        let dedupeKey = try rawDedupeKey.map(DedupeKey.validate)
 
-        let existing = try await findDuplicate(title: input.title, dueDate: inputDue, in: calendar)
+        let existing: EKReminder?
+        let message: String
+        if let dedupeKey {
+            existing = try await findDuplicate(dedupeKey: dedupeKey)
+            message = "An open reminder with the same dedupe key already exists."
+        } else {
+            existing = try await findDuplicate(title: input.title, dueDate: inputDue, in: calendar)
+            message = "A reminder with the same title and due date already exists in this list."
+        }
 
         if let existing {
             let warning = Warning(
                 code: duplicateSuspectedCode,
                 duplicateOf: existing.calendarItemIdentifier,
-                message: "A reminder with the same title and due date already exists in this list."
+                message: message
             )
             if policy == .skip {
                 return CreateResult(item: ReminderDetailDTO(reminder: existing), warning: warning, skipped: true)
             }
-            let reminder = try prepareReminder(from: input)
+            let reminder = try prepareReminder(from: input, dedupeKey: dedupeKey)
             try save(reminder)
             return CreateResult(item: ReminderDetailDTO(reminder: reminder), warning: warning, skipped: false)
         }
 
-        let reminder = try prepareReminder(from: input)
+        let reminder = try prepareReminder(from: input, dedupeKey: dedupeKey)
         try save(reminder)
         return CreateResult(item: ReminderDetailDTO(reminder: reminder))
+    }
+
+    /// Returns the first open reminder in any list whose notes carry `dedupeKey`.
+    private func findDuplicate(dedupeKey: String) async throws -> EKReminder? {
+        let openReminders = try await fetchReminders(status: "open", calendars: nil)
+        return openReminders.first { DedupeKey.notes($0.notes, contain: dedupeKey) }
     }
 
     /// Returns the first open reminder in `calendar` whose title and due date
@@ -199,12 +219,13 @@ public struct ReminderService {
     /// Builds and fully validates an in-memory `EKReminder` from input without
     /// saving it. Shared by single and batch create so the two paths validate
     /// identically.
-    private func prepareReminder(from input: ReminderCreateInput) throws -> EKReminder {
+    private func prepareReminder(from input: ReminderCreateInput, dedupeKey: String? = nil) throws -> EKReminder {
         let calendar = try resolveReminderCalendarForWrite(id: input.listId, title: input.listTitle)
         let reminder = EKReminder(eventStore: store)
         reminder.calendar = calendar
         reminder.title = input.title
-        reminder.notes = TagHelper.inject(tags: input.tags, into: input.notes)
+        let notes = dedupeKey.map { DedupeKey.appending($0, to: input.notes) } ?? input.notes
+        reminder.notes = TagHelper.inject(tags: input.tags, into: notes)
         reminder.url = try ServiceSupport.parseURL(input.url, fieldName: "url")
         reminder.priority = try parsePriority(input.priority).eventKitValue
 
@@ -218,7 +239,27 @@ public struct ReminderService {
             reminder.addAlarm(try makeLocationAlarm(from: location))
         }
 
+        if let alarms = input.alarms {
+            AlarmHelpers.replaceTimeAlarms(with: try AlarmHelpers.makeAlarms(alarms), on: reminder)
+            try ensureRelativeAlarmsHaveDueTime(reminder)
+        }
+
         return reminder
+    }
+
+    /// A relative alarm fires at an offset from the due date, so it needs a due
+    /// date with a time. A date-only or missing due date has no instant to
+    /// offset from.
+    private func ensureRelativeAlarmsHaveDueTime(_ reminder: EKReminder) throws {
+        guard AlarmHelpers.hasRelativeTimeAlarm(reminder) else { return }
+        if let due = reminder.dueDateComponents, DateParsing.hasTimeComponents(due) {
+            return
+        }
+        throw AppError.invalidArgument(
+            message: "offsetMinutes alarms need a reminder dueDate with a time",
+            details: ["field": "alarms"],
+            hint: "Give dueDate as ISO 8601 with offset (e.g. 2026-05-09T23:59:00+09:00), use {\"absoluteDate\": \"...\"} alarms, or clear alarms with null."
+        )
     }
 
     /// Re-wraps a per-item validation failure so the caller learns which item in
@@ -308,6 +349,17 @@ public struct ReminderService {
             if let value = location.value {
                 reminder.addAlarm(try makeLocationAlarm(from: value))
             }
+        }
+
+        if let alarms = patch.alarms {
+            AlarmHelpers.replaceTimeAlarms(with: try AlarmHelpers.makeAlarms(alarms.value ?? []), on: reminder)
+        }
+
+        // Only checked when the patch touches alarms or the due date, so an
+        // unrelated update never fails on alarms set elsewhere (e.g. the
+        // Reminders app).
+        if patch.alarms != nil || patch.dueDate != nil {
+            try ensureRelativeAlarmsHaveDueTime(reminder)
         }
 
         try save(reminder)

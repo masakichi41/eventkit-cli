@@ -38,7 +38,8 @@ public struct EventCreateCommand: AsyncParsableCommand {
                               Mixed formats are rejected. All-day end is inclusive (single day: same date).
                               Relative tokens accepted: today | tomorrow | yesterday | +Nd | +Nh
                               (today/+Nd resolve date-only -> all-day; +Nh resolves to a timed instant).
-          alarms              Relative offsets in minutes, e.g. -15 = 15 min before start.
+          alarms              {"offsetMinutes": -15} = 15 min before start, or
+                              {"absoluteDate": "2026-05-09T09:00:00+09:00"} = at that instant.
           location            Free-text place name.
           structuredLocation  Map-pin location (title + lat/lng, radius optional). Can be used with location.
         """
@@ -50,6 +51,12 @@ public struct EventCreateCommand: AsyncParsableCommand {
     )
     public var ifDuplicate: DuplicatePolicy = .warn
 
+    @Option(
+        name: .long,
+        help: "Source key such as src:portal-12345 (no whitespace or '#'). Duplicates are then matched by this key in notes, in any calendar, instead of title + start + end. The key is added to the new event's notes."
+    )
+    public var dedupeKey: String?
+
     @OptionGroup public var input: JSONInputOptions
 
     public init() {}
@@ -60,7 +67,7 @@ public struct EventCreateCommand: AsyncParsableCommand {
             try await AuthorizationService(provider: provider).ensureCalendarAccess()
             let decoded = try input.decode(EventCreateInput.self)
             let result = try EventService(provider: provider)
-                .create(input: decoded, ifDuplicate: ifDuplicate)
+                .create(input: decoded, ifDuplicate: ifDuplicate, dedupeKey: dedupeKey)
             OutputWriter.writeSuccess(
                 result.item,
                 warning: result.warning,

@@ -98,3 +98,41 @@ public enum DuplicateMatcher {
         }
     }
 }
+
+/// Helpers for `--dedupe-key`: a caller-chosen source key (e.g.
+/// `src:portal-12345`) stored as a token in `notes`. With a key, duplicates are
+/// found by the key alone, so a later run still matches after the title or the
+/// due date changed at the source.
+public enum DedupeKey {
+    /// Trims the key and rejects values that could not round-trip as a single
+    /// notes token: empty, containing whitespace, or containing `#` (which would
+    /// be read as a tag).
+    public static func validate(_ rawValue: String) throws -> String {
+        let key = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.contains(where: { $0.isWhitespace || $0 == "#" }) else {
+            throw AppError.invalidArgument(
+                message: "--dedupe-key must be a non-empty token without whitespace or '#'",
+                details: ["option": "--dedupe-key"],
+                hint: "Use a compact source key such as src:portal-12345."
+            )
+        }
+        return key
+    }
+
+    /// True when `notes` contains `key` as a whole whitespace-delimited token
+    /// (case-sensitive), so `src:a-1` does not match `src:a-12`.
+    public static func notes(_ notes: String?, contain key: String) -> Bool {
+        guard let notes else { return false }
+        return notes.split(whereSeparator: \.isWhitespace).contains { $0 == key }
+    }
+
+    /// Returns `notes` with `key` appended on its own paragraph, unless the key
+    /// is already present.
+    public static func appending(_ key: String, to notes: String?) -> String {
+        if Self.notes(notes, contain: key), let notes {
+            return notes
+        }
+        let base = notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return base.isEmpty ? key : "\(base)\n\n\(key)"
+    }
+}

@@ -165,6 +165,7 @@ macOS の EventKit フレームワークを利用した統合 CLI ツールを S
 - event のアラーム書き込み、`--span this|future`、`event find-free-slots`
 - reminder tags（`notes` 内 `#xxx`）
 - reminder geofence（座標直指定の位置アラーム）
+- reminder の時刻アラーム（`dueDate` 基準の相対 / 絶対時刻）と、出典キーによる重複判定 `--dedupe-key`
 - event の structured location 書き込み
 - `agenda` コマンド（対象日のイベント + due / overdue リマインダーをまとめて取得）
 - AI 使いやすさ改善 batch: エラー hint / 相対日付トークン（`today`・`+Nd`・`+Nh` 等）/ 名前指定（`listTitle`・`calendarTitle`・`--list-title`・`--calendar-title`）/ 削除応答の `deletedItem` / 複数 ID `reminder complete`・`uncomplete` / `reminder create` バッチ（`items`）/ 重複ガード `--if-duplicate <warn|skip>`
@@ -174,7 +175,6 @@ macOS の EventKit フレームワークを利用した統合 CLI ツールを S
 実装しない（決定済み）:
 
 - reminder の繰り返しルール — 利用頻度が低い
-- reminder の時刻アラーム — EventKit 側の挙動が不安定
 - event の繰り返しルール書き込み — UI 設計コストが高い（読み取りは対応済み）
 
 ## 工数見積もり
@@ -214,7 +214,7 @@ macOS の EventKit フレームワークを利用した統合 CLI ツールを S
 - Homebrew 配布
 
 **実装しない（決定済み）:**
-- reminder の繰り返しルール、reminder の時刻アラーム、event の繰り返しルール書き込み
+- reminder の繰り返しルール、event の繰り返しルール書き込み
 
 ## 将来的な拡張の余地
 

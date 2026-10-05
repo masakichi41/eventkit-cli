@@ -203,7 +203,6 @@ EventKit 実体に依存する処理は、判定ロジックを純粋関数に�
 以下は実装しない方針（理由は `cli-spec.md` の「実装状況と対象外」を参照）。追加する場合も、新コマンドを増やすのではなく既存 `create` / `update` の JSON shape 拡張で追加する。
 
 - reminder recurrence
-- reminder の時刻アラーム
 - event recurrence の書き込み
 
-reminder geofence / tags、event structured location、free slot 検索は実装済み。
+reminder geofence / tags / 時刻アラーム、event structured location、free slot 検索は実装済み。

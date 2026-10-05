@@ -101,7 +101,7 @@ Sources/
       CalendarDTO.swift           # CalendarDTO
       EventDTO.swift              # EventSummaryDTO, EventDetailDTO
       FreeSlotDTO.swift           # find-free-slots の 1 スロット
-      AlarmDTO.swift              # AlarmDTO（読み取り）と AlarmInput（event の相対アラーム入力）
+      AlarmDTO.swift              # AlarmDTO（読み取り）と AlarmInput（相対 / 絶対アラームの入力）
       RecurrenceRuleDTO.swift / StructuredLocationDTO.swift
     Models/
       ReminderInput.swift         # ReminderCreateInput, ReminderCreateRequest, ReminderUpdatePatch, Patchable
@@ -276,6 +276,7 @@ public struct ReminderCreateInput: Decodable {
     public let url: String?
     public let tags: [String]?
     public let location: StructuredLocationInput?
+    public let alarms: [AlarmInput]?     // offsetMinutes は時刻付き dueDate が必要（ReminderService で検証）
 }
 
 /// 単一 or {"items": [...]} のバッチ
@@ -294,6 +295,7 @@ public struct ReminderUpdatePatch: Decodable {
     public let listTitle: Patchable<String>?
     public let tags: Patchable<[String]>?
     public let location: Patchable<StructuredLocationInput>?
+    public let alarms: Patchable<[AlarmInput]>?
 }
 
 public struct EventCreateInput: Decodable {

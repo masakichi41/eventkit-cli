@@ -33,6 +33,7 @@ public struct ReminderCreateCommand: AsyncParsableCommand {
             "notes": "From the shop near the station",
             "url": "https://example.com",
             "tags": ["shopping", "home"],
+            "alarms": [{"offsetMinutes": -1440}, {"absoluteDate": "2026-05-08T21:00:00+09:00"}],
             "location": {
               "title": "Supermarket",
               "latitude": 35.6895,
@@ -47,7 +48,13 @@ public struct ReminderCreateCommand: AsyncParsableCommand {
                      relative token: today | tomorrow | yesterday | +Nd (date-only result).
           priority   One of: none | low | medium | high.
           tags       Stored as #tag tokens appended to notes (not Apple's native tags).
+          alarms     {"offsetMinutes": -180} = 3 h before dueDate (needs a timed dueDate), or
+                     {"absoluteDate": "<ISO datetime with offset>"} = at that instant.
           location   Location-based (geofence) reminder. proximity is "enter" or "leave".
+
+        With --dedupe-key KEY, a duplicate is an open reminder in any list whose notes
+        contain KEY as a token (title and dueDate are ignored), and KEY is appended to
+        the new reminder's notes. Combine with --if-duplicate skip for idempotent imports.
         """
     )
 
@@ -56,6 +63,12 @@ public struct ReminderCreateCommand: AsyncParsableCommand {
         help: "What to do when a duplicate (same title + due date) open reminder exists in the list: warn (create anyway, add a warning; default) | skip (return the existing reminder, create nothing)"
     )
     public var ifDuplicate: DuplicatePolicy = .warn
+
+    @Option(
+        name: .long,
+        help: "Source key such as src:portal-12345 (no whitespace or '#'). Duplicates are then matched by this key in notes, in any list, instead of title + due date. The key is added to the new reminder's notes."
+    )
+    public var dedupeKey: String?
 
     @OptionGroup public var input: JSONInputOptions
 
@@ -72,13 +85,19 @@ public struct ReminderCreateCommand: AsyncParsableCommand {
             // a single object keeps the legacy `{"ok":true,"item":{...}}` shape.
             switch try input.decode(ReminderCreateRequest.self) {
             case .single(let item):
-                let result = try await service.create(input: item, ifDuplicate: ifDuplicate)
+                let result = try await service.create(input: item, ifDuplicate: ifDuplicate, dedupeKey: dedupeKey)
                 OutputWriter.writeSuccess(
                     result.item,
                     warning: result.warning,
                     skipped: result.skipped ? true : nil
                 )
             case .batch(let inputs):
+                guard dedupeKey == nil else {
+                    throw AppError.invalidArgument(
+                        message: "--dedupe-key is not supported with batch items",
+                        hint: "Create items one at a time to use --dedupe-key."
+                    )
+                }
                 guard ifDuplicate != .skip else {
                     throw AppError.invalidArgument(
                         message: "--if-duplicate skip is not supported with batch items",
