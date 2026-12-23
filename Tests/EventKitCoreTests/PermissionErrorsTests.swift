@@ -28,12 +28,11 @@ final class PermissionErrorsTests: XCTestCase {
         }
     }
 
-    func testDeniedHintPointsAtLaunchingApp() throws {
+    func testDeniedHintPointsAtEventkit() throws {
         let error = PermissionErrors.error(.denied, entity: .calendars)
         let hint = try XCTUnwrap(error.hint)
         XCTAssertTrue(hint.contains("Privacy & Security > Calendars"), hint)
-        XCTAssertTrue(hint.contains("Terminal"), hint)
-        XCTAssertTrue(hint.contains("not to eventkit itself"), hint)
+        XCTAssertTrue(hint.contains("Turn eventkit on"), hint)
     }
 
     func testNotGrantedHintExplainsDialog() throws {

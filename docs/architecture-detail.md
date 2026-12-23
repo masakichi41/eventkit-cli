@@ -566,7 +566,7 @@ EventKitCore (library)
 
 ## コード署名
 
-TCC 権限（カレンダー・リマインダーへのアクセス）は、eventkit を起動したアプリ（Terminal / iTerm2 / Ghostty など）に対して付与される。バイナリ自体の署名は、TCC がバイナリを識別するために使われる。開発時は ad-hoc 署名で十分:
+TCC 権限（カレンダー・リマインダーへのアクセス）は eventkit 自身に付与される。起動直後に `ResponsibleProcess` が自分を起動し直し、起動元アプリの責任下から外れるため（[ADR 0007](decisions/0007-own-tcc-identity.md)）。開発時は ad-hoc 署名で十分:
 
 ```bash
 swift build
@@ -574,7 +574,7 @@ codesign -s - -f .build/debug/eventkit
 codesign -dv .build/debug/eventkit   # Identifier=io.github.masakichi41.eventkit
 ```
 
-配布時は release workflow で Developer ID 署名する（`codesign --force --options runtime --timestamp --sign "Developer ID Application" ...`）。署名時に埋め込み plist が bind されるので、Identifier は `io.github.masakichi41.eventkit` で安定する。
+配布時は release workflow が `scripts/make-app.sh` で `eventkit.app` を作り、Developer ID で署名する。署名時に埋め込み plist が bind されるので、Identifier は `io.github.masakichi41.eventkit` で安定する。
 
 ## エラーハンドリングフロー
 

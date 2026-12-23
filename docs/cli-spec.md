@@ -124,13 +124,13 @@ JSON 入力の未知のキーはエラーにならず無視される。
 
 | `status` | 意味 |
 |----------|------|
-| `denied` | 起動元アプリのアクセスが OFF |
+| `denied` | eventkit のアクセスが OFF |
 | `restricted` | MDM / スクリーンタイム等のポリシーで制限されている |
 | `writeOnly` | カレンダーが「イベントの追加のみ」許可。フルアクセスが必要 |
 | `notGranted` | 権限を要求したが許可されなかった。ダイアログを出せなかった可能性が高い（非対話のエージェント、SSH 等） |
 | `sandboxBlocked` | サンドボックスが `com.apple.CalendarAgent` / `com.apple.remindd` への XPC 接続（mach-lookup）を遮断した |
 
-- 権限は eventkit 自身ではなく、eventkit を起動したアプリ（Terminal / iTerm2 / Ghostty / IDE など）に付与される。System Settings > Privacy & Security > Calendars / Reminders でそのアプリを ON にする。許可ダイアログを出すには、ターミナルアプリから直接一度実行する
+- 権限は、起動元のアプリではなく eventkit 自身に付与される。System Settings > Privacy & Security > Calendars / Reminders で eventkit を ON にする。許可ダイアログを出すには、ターミナルアプリから直接一度実行する
 - `sandboxBlocked` は権限自体は付与済みのこともある（サンドボックス内では権限要求前の状態が「未決定」に見える）。Claude Code の場合は settings の `sandbox.network.allowMachLookup` に `["com.apple.CalendarAgent","com.apple.remindd"]` を追加するか、`sandbox.excludedCommands` に `"eventkit *"` を入れる
 - `hint` には状態ごとの具体的な手順が入る
 
@@ -293,6 +293,8 @@ eventkit event delete
 eventkit event find-free-slots
 
 eventkit agenda
+
+eventkit auth status
 ```
 
 各コマンドの引数・入出力は以降の節を正とする。実装済み / 対象外の整理は末尾の「実装状況と対象外」を参照。
@@ -981,6 +983,25 @@ eventkit agenda
 - `events` は `event list`、`dueReminders` / `overdueReminders` は `reminder list` と同じ SummaryDTO 形式
 - 各配列は 50 件上限で打ち切られるが、対応する `*Count` は打ち切り前の総数を返す
 - `--no-overdue` を付けると `overdueReminders` / `overdueReminderCount` の両キーが省略される
+
+## Auth
+
+### `eventkit auth status`
+
+カレンダーとリマインダーの権限の状態を返す。権限は要求せず、ダイアログも出さない。未許可でも `ok: true`、終了コード 0 で返る。
+
+```json
+{"ok": true, "item": {"calendars": "fullAccess", "reminders": "notDetermined"}}
+```
+
+| 値 | 意味 |
+|----|------|
+| `fullAccess` | 許可済み |
+| `notDetermined` | まだ許可も拒否もしていない。サンドボックス内では、許可済みでもこの値になることがある |
+| `denied` | 拒否されている |
+| `restricted` | ポリシーで制限されている |
+| `writeOnly` | カレンダーが「イベントの追加のみ」許可 |
+| `unknown` | 上記以外の状態 |
 
 ## 実装状況と対象外
 

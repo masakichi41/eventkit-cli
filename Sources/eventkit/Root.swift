@@ -15,10 +15,12 @@ struct Root: AsyncParsableCommand {
             CalendarGroup.self,
             EventGroup.self,
             AgendaCommand.self,
+            AuthGroup.self,
         ]
     )
 
     static func main() async {
+        ResponsibleProcess.disclaimIfNeeded()
         await CLIEntry.main(Root.self)
     }
 }

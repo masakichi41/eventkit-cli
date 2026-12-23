@@ -2,7 +2,7 @@
 name: eventkit-cli
 description: "Use the eventkit CLI to manage Apple Reminders and Apple Calendar events on macOS: add, list, update, complete, delete, daily agenda, free time slots."
 allowed-tools: "Bash(eventkit *)"
-compatibility: "macOS 13+. Requires the eventkit binary on PATH (brew install masakichi41/tap/eventkit-cli) and Calendars / Reminders access granted to the app that launches it."
+compatibility: "macOS 13+. Requires the eventkit binary on PATH (brew install masakichi41/tap/eventkit-cli) and Calendars / Reminders access granted to eventkit."
 metadata: {"openclaw": {"emoji": "📅", "homepage": "https://github.com/masakichi41/eventkit-cli", "os": ["darwin"], "requires": {"bins": ["eventkit"]}, "install": [{"id": "brew", "kind": "brew", "formula": "masakichi41/tap/eventkit-cli", "bins": ["eventkit"], "label": "Install eventkit (Homebrew)"}]}}
 ---
 
@@ -49,7 +49,8 @@ metadata: {"openclaw": {"emoji": "📅", "homepage": "https://github.com/masakic
 ## 前提と権限
 
 - macOS 13 以降。`eventkit` が PATH 上にあること
-- Calendars / Reminders の権限は eventkit ではなく、**eventkit を起動したアプリ(Terminal、iTerm2、Ghostty など)に付与される**。初回は macOS のダイアログで許可する
+- Calendars / Reminders の権限は、起動元のアプリではなく **eventkit 自身に付与される**。一度許可すれば、どのターミナルやエージェントから実行しても使える。初回は macOS のダイアログで許可する
+- 権限の状態は `eventkit auth status` で確認できる(ダイアログは出ない。使えるのは `fullAccess` のときだけ)
 - `PERMISSION_DENIED`(exit 3)が返ったら、**再試行を繰り返さない**。`error.hint` の内容をそのままユーザーに伝えて、許可してもらうのを待つ。`details.status` が `sandboxBlocked` のときは、Claude Code のサンドボックスが EventKit への接続を止めている。[references/errors.md](references/errors.md) の「権限エラー」に従ってユーザーに設定を案内する
 
 ## 基本ルール

@@ -2,9 +2,9 @@ import Foundation
 
 /// Builds the `PERMISSION_DENIED` errors for calendar / reminder access.
 ///
-/// macOS grants EventKit access to the app that launched eventkit (Terminal,
-/// iTerm2, Ghostty, an IDE, ...), not to the eventkit binary itself, so every
-/// hint points at that app. `details.status` tells an agent which case it hit.
+/// eventkit is its own TCC responsible process (see `ResponsibleProcess`), so
+/// macOS grants access to eventkit, not to the app that launched it, and every
+/// hint points at eventkit. `details.status` tells an agent which case it hit.
 public enum PermissionErrors {
     public enum Entity: Sendable {
         case calendars
@@ -15,11 +15,11 @@ public enum PermissionErrors {
     }
 
     public enum Status: String, Sendable {
-        /// The user turned access off for the launching app.
+        /// The user turned access off for eventkit.
         case denied
         /// Blocked by a device policy (MDM / Screen Time).
         case restricted
-        /// Calendars only: the app has "Add Events Only" access.
+        /// Calendars only: eventkit has "Add Events Only" access.
         case writeOnly
         /// Access was requested but the request returned false. Usually the
         /// permission dialog could not be shown.
@@ -28,8 +28,6 @@ public enum PermissionErrors {
         case sandboxBlocked
     }
 
-    static let launchingApps = "Terminal, iTerm2, Ghostty, ..."
-
     public static func error(_ status: Status, entity: Entity) -> AppError {
         let pane = "System Settings > Privacy & Security > \(entity.pane)"
         let message: String
@@ -37,21 +35,21 @@ public enum PermissionErrors {
         switch status {
         case .denied:
             message = "\(entity.label) access denied"
-            hint = "Access is granted to the app that launched eventkit (\(launchingApps)), not to eventkit itself. "
-                + "Turn that app on in \(pane), restart the app, then retry."
+            hint = "Turn eventkit on in \(pane), then retry. "
+                + "Access is granted to eventkit itself, not to the app that launched it."
         case .restricted:
             message = "\(entity.label) access is restricted by a device policy"
             hint = "Access is blocked by MDM or Screen Time and cannot be turned on in \(pane). "
                 + "Ask the device administrator to allow it."
         case .writeOnly:
             message = "\(entity.label) access is write-only; full access is required"
-            hint = "The app that launched eventkit (\(launchingApps)) only has \"Add Events Only\" access. "
+            hint = "eventkit only has \"Add Events Only\" access. "
                 + "Change it to Full Access in \(pane), then retry."
         case .notGranted:
             message = "\(entity.label) access was requested but not granted"
             hint = "The permission dialog probably could not be shown (non-interactive agent, SSH, ...). "
-                + "Run any eventkit command once directly from a terminal app (\(launchingApps)) to get the dialog, "
-                + "or turn that app on in \(pane). Access is granted to the launching app, not to eventkit itself."
+                + "Run any eventkit command once directly from a terminal app to get the dialog, "
+                + "or turn eventkit on in \(pane) if it is listed."
         case .sandboxBlocked:
             return sandboxBlocked()
         }

@@ -28,7 +28,7 @@ let package = Package(
         .executableTarget(
             name: "eventkit",
             dependencies: ["EventKitCLI"],
-            exclude: ["Info.plist"],
+            exclude: ["Info.plist", "eventkit.entitlements"],
             linkerSettings: [
                 .unsafeFlags([
                     "-Xlinker", "-sectcreate",
