@@ -34,8 +34,8 @@ public struct AuthorizationService {
         }
         guard status == .notDetermined else { return }
 
-        // Inside a sandbox the status can read notDetermined even though the
-        // launching app already has access, and the request itself may then
+        // Inside a sandbox the status can read notDetermined even though
+        // eventkit already has access, and the request itself may then
         // fail on the blocked XPC connection rather than on permission.
         do {
             try await request()

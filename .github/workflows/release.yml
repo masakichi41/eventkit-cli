@@ -43,19 +43,17 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" login.keychain
           rm "$RUNNER_TEMP/cert.p12"
 
-      - name: Sign
+      - name: Bundle and sign
         run: |
-          codesign --force --options runtime --timestamp \
-            --sign "Developer ID Application" \
-            "$BIN/eventkit"
+          mkdir dist
+          scripts/make-app.sh "$BIN/eventkit" dist "Developer ID Application"
 
       - name: Package
         id: package
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          mkdir dist
-          cp "$BIN/eventkit" LICENSE README.md dist/
-          (cd dist && zip "../eventkit-cli-$VERSION.zip" eventkit LICENSE README.md)
+          cp LICENSE README.md dist/
+          (cd dist && zip -r "../eventkit-cli-$VERSION.zip" eventkit.app LICENSE README.md)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha256=$(shasum -a 256 "eventkit-cli-$VERSION.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
@@ -104,17 +102,19 @@ jobs:
             end
 
             def install
-              bin.install "eventkit"
+              prefix.install "eventkit.app"
+              bin.install_symlink prefix/"eventkit.app/Contents/MacOS/eventkit"
             end
 
             def caveats
               <<~S
-                eventkit needs Calendars / Reminders access. macOS grants it to the
-                app that launches eventkit (Terminal, iTerm2, Ghostty, ...), not to
-                eventkit itself. Run these once from that app to show the dialogs:
+                eventkit needs Calendars / Reminders access. macOS grants it to
+                eventkit itself, so once is enough for every terminal and agent.
+                Run these once from a terminal app to show the dialogs:
                   eventkit calendar list
                   eventkit reminder-list list
-                If denied, enable that app in System Settings > Privacy & Security.
+                If denied, enable eventkit in System Settings > Privacy & Security.
+                Any process that can run eventkit can then use that access.
 
                 To register the agent skill (pick one per agent):
                   Claude Code:

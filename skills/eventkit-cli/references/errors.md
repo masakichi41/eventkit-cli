@@ -42,7 +42,7 @@
 
 ## 権限エラー (PERMISSION_DENIED)
 
-Calendars / Reminders の権限は eventkit ではなく、eventkit を起動したアプリ(Terminal、iTerm2、Ghostty など)に付与される。システム設定の一覧にも eventkit ではなくそのアプリが出る。
+Calendars / Reminders の権限は、起動元のアプリではなく eventkit 自身に付与される。システム設定の一覧にも eventkit として出る(0.2.0 以前は起動元のアプリに付与されていた)。
 
 `PERMISSION_DENIED` が返ったら:
 
@@ -52,10 +52,10 @@ Calendars / Reminders の権限は eventkit ではなく、eventkit を起動し
 
 | `details.status` | 状態 | ユーザーへの案内 |
 |---|---|---|
-| `denied` | 拒否されている | システム設定 > プライバシーとセキュリティ > カレンダー / リマインダー で、eventkit を起動しているアプリをオンにする |
+| `denied` | 拒否されている | システム設定 > プライバシーとセキュリティ > カレンダー / リマインダー で、eventkit をオンにする |
 | `restricted` | 構成プロファイルやペアレンタルコントロールで制限されている | ユーザー自身では変えられない。管理者に確認してもらう |
 | `writeOnly` | カレンダーが「予定の追加のみ」になっている | 同じ設定画面で「フルアクセス」に変えてもらう |
-| `notGranted` | まだ許可されていない | ターミナルアプリから `eventkit calendar list` と `eventkit reminder-list list` を一度実行して、出てきたダイアログで許可してもらう。SSH や launchd 経由などダイアログが出ない環境では、普段使うターミナルアプリから実行してもらう |
+| `notGranted` | まだ許可されていない | ターミナルアプリから `eventkit calendar list` と `eventkit reminder-list list` を一度実行して、出てきたダイアログで許可してもらう。SSH や launchd 経由などダイアログが出ない環境では、Mac の画面上のターミナルアプリから一度実行してもらう |
 | `sandboxBlocked` | Claude Code のサンドボックスが EventKit への接続を止めている | 下の設定のどちらかを追加してもらう |
 
 ### sandboxBlocked のときの設定(Claude Code)
